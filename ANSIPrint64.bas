@@ -9,7 +9,6 @@
 '$INCLUDE:'include/StringOps.bi'
 '$INCLUDE:'include/Math/Math.bi'
 '$INCLUDE:'include/Pathname.bi'
-'$INCLUDE:'include/Base64.bi'
 '$INCLUDE:'include/ANSIPrint.bi'
 '-----------------------------------------------------------------------------------------------------------------------
 
@@ -28,8 +27,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=1,3,9,0
-$VERSIONINFO:PRODUCTVERSION#=1,3,9,0
+$VERSIONINFO:FILEVERSION#=1,3,10,0
+$VERSIONINFO:PRODUCTVERSION#=1,3,10,0
 '-----------------------------------------------------------------------------------------------------------------------
 
 '-----------------------------------------------------------------------------------------------------------------------
