@@ -1,15 +1,20 @@
 '-----------------------------------------------------------------------------------------------------------------------
 ' QB64-PE ANSI emulator demo
-' Copyright (c) 2024 Samuel Gomes
+' Copyright (c) 2026 Samuel Gomes
 '-----------------------------------------------------------------------------------------------------------------------
 
 '-----------------------------------------------------------------------------------------------------------------------
 ' HEADER FILES
 '-----------------------------------------------------------------------------------------------------------------------
-'$INCLUDE:'include/StringOps.bi'
+$LET TOOLBOX64_STRICT = TRUE
+'$INCLUDE:'include/Core/String.bi'
 '$INCLUDE:'include/Math/Math.bi'
-'$INCLUDE:'include/Pathname.bi'
-'$INCLUDE:'include/ANSIPrint.bi'
+'$INCLUDE:'include/Math/Vector2i.bi'
+'$INCLUDE:'include/FS/Pathname.bi'
+'$INCLUDE:'include/CLI/Args.bi'
+'$INCLUDE:'include/IO/InputManager.bi'
+'$INCLUDE:'include/Resource/Resource.bi'
+'$INCLUDE:'include/Graphics/ANSIPrint.bi'
 '-----------------------------------------------------------------------------------------------------------------------
 
 '-----------------------------------------------------------------------------------------------------------------------
@@ -21,14 +26,14 @@ $EXEICON:'./ANSIPrint64.ico'
 $VERSIONINFO:CompanyName='Samuel Gomes'
 $VERSIONINFO:FileDescription='ANSI Print 64 executable'
 $VERSIONINFO:InternalName='ANSIPrint64'
-$VERSIONINFO:LegalCopyright='Copyright (c) 2024, Samuel Gomes'
+$VERSIONINFO:LegalCopyright='Copyright (c) 2026, Samuel Gomes'
 $VERSIONINFO:LegalTrademarks='All trademarks are property of their respective owners'
 $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=1,3,10,0
-$VERSIONINFO:PRODUCTVERSION#=1,3,10,0
+$VERSIONINFO:FILEVERSION#=1,3,11,0
+$VERSIONINFO:PRODUCTVERSION#=1,3,11,0
 '-----------------------------------------------------------------------------------------------------------------------
 
 '-----------------------------------------------------------------------------------------------------------------------
@@ -59,7 +64,7 @@ CONST EVENT_DRAW = 5 ' draw next art
 ' GLOBAL VARIABLES
 '-----------------------------------------------------------------------------------------------------------------------
 DIM SHARED Canvas AS LONG ' a handle to the canvas image
-DIM SHARED CanvasSize AS Vector2LType ' the width and height of our canvas in characters
+DIM SHARED CanvasSize AS Vector2i ' the width and height of our canvas in characters
 DIM SHARED CanvasFont AS LONG ' just holds the font type (not a font handle!)
 DIM SHARED ANSICPS AS LONG ' rendering speed (0 = no delay; 1 = 1 char / sec, 3600 = 3600 char / sec and so on)
 '-----------------------------------------------------------------------------------------------------
@@ -129,7 +134,7 @@ FUNCTION OnWelcomeScreen%%
 
     ' Load the ANSI art data
     RESTORE Data_ANSIPrint_ans_3547
-    DIM AS STRING buffer: buffer = Base64_LoadResourceData
+    DIM AS STRING buffer: buffer = Resource_LoadBase64Data
 
     ' Render the ANSI art
     ANSI_Print buffer
@@ -167,7 +172,7 @@ FUNCTION OnWelcomeScreen%%
             CanvasSize.x = CanvasSize.x + 1
             IF CanvasSize.x > CANVAS_WIDTH_MAX THEN CanvasSize.x = CANVAS_WIDTH_MAX
 
-        ELSEIF k = KEY_PLUS OR k = KEY_EQUALS THEN
+        ELSEIF k = KEY_PLUS OR k = KEY_EQUAL THEN
             ANSICPS = ANSICPS + 10
             IF ANSICPS > ANSI_CPS_MAX THEN ANSICPS = ANSI_CPS_MAX
 
@@ -272,43 +277,43 @@ END FUNCTION
 FUNCTION OnCommandLine%%
     DIM e AS _BYTE: e = EVENT_NONE
 
-    IF GetProgramArgumentIndex(KEY_QUESTION_MARK) > 0 THEN
+    IF Args_GetArgumentIndex("?") > 0 THEN
         _MESSAGEBOX APP_NAME, APP_NAME + CHR$(_KEY_ENTER) + _
             "Syntax: ANSIPrintDemo [ansi_art.ans]" + CHR$(_KEY_ENTER) + _
-            "  -w x: Text canvas width" + CHR$(_KEY_ENTER) + _
-            "  -h x: Text canvas height" + CHR$(_KEY_ENTER) + _
-            "  -f x: Font height" + CHR$(_KEY_ENTER) + _
-            "  -s x: Characters / second" + CHR$(_KEY_ENTER) + _
-            "    -?: Shows this message" + STRING$(2, _KEY_ENTER) + _
-            "Copyright (c) 2024, Samuel Gomes" + STRING$(2, _KEY_ENTER) + _
+            "  -w/--width x      : Text canvas width" + CHR$(_KEY_ENTER) + _
+            "  -h/--height x     : Text canvas height" + CHR$(_KEY_ENTER) + _
+            "  -f/--fontheight x : Font height" + CHR$(_KEY_ENTER) + _
+            "  -s/--speed x      : Characters / second" + CHR$(_KEY_ENTER) + _
+            "  -?                : Shows this message" + STRING$(2, _KEY_ENTER) + _
+            "Copyright (c) 2026, Samuel Gomes" + STRING$(2, _KEY_ENTER) + _
             "https://github.com/a740g/", "info"
 
         e = EVENT_QUIT
     ELSE
-        DIM argName AS INTEGER
+        DIM argName AS STRING
         DIM argIndex AS LONG: argIndex = 1 ' start with the first argument
 
         DO
-            argName = String_ToLowerCase(GetProgramArgument("whfs", argIndex))
+            argName = Args_GetArgumentName("w|width|h|height|f|fontheight|s|speed", argIndex)
 
             SELECT CASE argName
-                CASE -1 ' no more arguments
+                CASE _STR_EMPTY ' no more arguments
                     EXIT DO
 
-                CASE KEY_LOWER_W ' w
+                CASE "w", "width"
                     argIndex = argIndex + 1 ' value at next index
                     CanvasSize.x = Math_ClampLong(VAL(COMMAND$(argIndex)), CANVAS_WIDTH_MIN, CANVAS_WIDTH_MAX)
 
-                CASE KEY_LOWER_H ' h
+                CASE "h", "height"
                     argIndex = argIndex + 1 ' value at next index
                     CanvasSize.y = Math_ClampLong(VAL(COMMAND$(argIndex)), CANVAS_HEIGHT_MIN, CANVAS_HEIGHT_MAX)
 
-                CASE KEY_LOWER_F ' f
+                CASE "f", "fontheight"
                     argIndex = argIndex + 1 ' value at next index
                     CanvasFont = VAL(COMMAND$(argIndex))
                     IF CanvasFont <> 8 THEN CanvasFont = 16
 
-                CASE KEY_LOWER_S ' s
+                CASE "s", "speed"
                     argIndex = argIndex + 1 ' value at next index
                     ANSICPS = Math_ClampLong(VAL(COMMAND$(argIndex)), ANSI_CPS_MIN, ANSI_CPS_MAX)
 
@@ -319,7 +324,7 @@ FUNCTION OnCommandLine%%
             END SELECT
 
             argIndex = argIndex + 1 ' move to the next index
-        LOOP UNTIL argName = -1
+        LOOP WHILE LEN(argName)
     END IF
 
     OnCommandLine = e
@@ -368,15 +373,4 @@ FUNCTION OnSelectedFiles%%
 
     OnSelectedFiles = e
 END FUNCTION
-'-----------------------------------------------------------------------------------------------------------------------
-
-'-----------------------------------------------------------------------------------------------------------------------
-' MODULE FILES
-'-----------------------------------------------------------------------------------------------------------------------
-'$INCLUDE:'include/StringOps.bas'
-'$INCLUDE:'include/Pathname.bas'
-'$INCLUDE:'include/Base64.bas'
-'$INCLUDE:'include/ProgramArgs.bas'
-'$INCLUDE:'include/ANSIPrint.bas'
-'-----------------------------------------------------------------------------------------------------------------------
 '-----------------------------------------------------------------------------------------------------------------------
