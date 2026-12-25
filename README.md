@@ -3,8 +3,6 @@
 An ANSI and ANSImation viewer with a reusable headless backing cell grid emulator (`ANSIPrint.bi` / `ANSIPrint.bm`) and [SAUCE](https://www.acid.org/info/sauce/sauce.htm) metadata library (`SAUCE.bi` / `SAUCE.bm`) written in pure [QB64-PE](https://www.qb64phoenix.com/).
 
 ![Screenshot](screenshots/screenshot1.png)
-![Screenshot](screenshots/screenshot2.png)
-![Screenshot](screenshots/screenshot3.png)
 
 ## Features
 
