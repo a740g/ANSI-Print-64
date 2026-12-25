@@ -41,7 +41,7 @@ QB64PE := $(QB64PE_PATH_FOUND)/qb64pe$(EXTENSION)
 
 $(info Using QB64PE from: $(QB64PE))
 
-QB64PE_FLAGS := -x -w -e
+QB64PE_FLAGS := -x -w -e -m -f:OptimizeCppProgram=true
 
 TARGET := ANSIPrint64$(EXTENSION)
 SOURCE := source/ANSIPrint64.bas
