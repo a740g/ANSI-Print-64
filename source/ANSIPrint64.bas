@@ -203,9 +203,6 @@ DIM __App_BaudPresets(1 TO __APP_BAUD_PRESET_COUNT) AS LONG
 DIM __App_FontPresets(1 TO __APP_FONT_PRESET_COUNT) AS LONG
 DIM __App_ScrollPresets(1 TO __APP_SCROLL_PRESET_COUNT) AS LONG
 
-'-----------------------------------------------------------------------------------------------------------------------
-' IMPLEMENTATION INCLUDES
-'-----------------------------------------------------------------------------------------------------------------------
 '$INCLUDE:'ANSIPrint.bm'
 '$INCLUDE:'Args.bm'
 '$INCLUDE:'Asc.bm'

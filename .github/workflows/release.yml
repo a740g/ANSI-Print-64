@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build and test release
+    uses: ./.github/workflows/build.yml
+
+  create-release:
+    name: Create draft release
+    needs: build-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ANSIPrint64-*
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create draft with generated release notes
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ANSI Print 64 ${{ github.ref_name }}
+          draft: true
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/ANSIPrint64-linux-x64.tar.gz
+            artifacts/ANSIPrint64-windows-x64.zip
+            artifacts/ANSIPrint64-windows-arm64.zip
+            artifacts/ANSIPrint64-macos-arm64.tar.gz

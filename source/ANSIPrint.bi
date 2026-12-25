@@ -1,5 +1,5 @@
 '-----------------------------------------------------------------------------------------------------------------------
-' ANSI Escape Sequence Emulator (Backing Cell Grid + Decoupled _PRINTSTRING Renderer)
+' ANSI Escape Sequence Emulator
 ' Copyright (c) 2026 Samuel Gomes
 '
 ' References:

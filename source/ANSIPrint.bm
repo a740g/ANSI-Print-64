@@ -1,6 +1,13 @@
 '-----------------------------------------------------------------------------------------------------------------------
-' ANSI Escape Sequence Emulator (Backing Cell Grid + Decoupled _PRINTSTRING Renderer)
+' ANSI Escape Sequence Emulator
 ' Copyright (c) 2026 Samuel Gomes
+'
+' References:
+'   https://learn.microsoft.com/en-us/windows/console/console-virtual-terminal-sequences
+'   https://github.com/a740g/ANSI-Print-64/blob/main/docs/references/ansimtech.txt
+'   https://github.com/a740g/ANSI-Print-64/blob/main/docs/references/nansi.txt
+'   https://github.com/a740g/ANSI-Print-64/blob/main/docs/references/nnansi.txt
+'   https://conemu.github.io/en/AnsiEscapeCodes.html
 '-----------------------------------------------------------------------------------------------------------------------
 
 $INCLUDEONCE
@@ -345,7 +352,7 @@ SUB __ANSIPrint_PushScrollbackRow (emu AS ANSIPrint, rowIdx AS LONG)
         DO WHILE newCellCap < neededCells
             newCellCap = newCellCap * 2
         LOOP
-        REDIM _PRESERVE emu.scrollCells(1 TO newCellCap) AS ANSIPrint_Cell
+        REDIM _PRESERVE emu.scrollCells(1 TO newCellCap) AS ANSIPRINT_CELL
     END IF
 
     DIM newOffset AS _UNSIGNED LONG: newOffset = emu.scrollCellUsed + 1
@@ -484,7 +491,7 @@ SUB __ANSIPrint_SwitchAltScreen (emu AS ANSIPrint, useAlt AS _BYTE, saveAndClear
 
     DIM totalCells AS LONG: totalCells = emu.cols * emu.rows
     IF emu.altCols <> emu.cols _ORELSE emu.altRows <> emu.rows THEN
-        REDIM emu.altCells(1 TO totalCells) AS ANSIPrint_Cell
+        REDIM emu.altCells(1 TO totalCells) AS ANSIPRINT_CELL
         DIM blankCell AS ANSIPrint_Cell
         __ANSIPrint_MakeBlankCell blankCell
         DIM cellBytes AS _UNSIGNED _OFFSET: cellBytes = LEN(blankCell)
