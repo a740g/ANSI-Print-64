@@ -5,8 +5,8 @@
 
 _DEFINE A-Z AS LONG
 OPTION _EXPLICIT
-'$STATIC
 OPTION BASE 1
+'$STATIC
 
 $VERSIONINFO:CompanyName='Samuel Gomes'
 $VERSIONINFO:FileDescription='ANSI Print 64 executable'
@@ -17,70 +17,131 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=1,3,11,0
-$VERSIONINFO:PRODUCTVERSION#=1,3,11,0
+$VERSIONINFO:FILEVERSION#=2,0,0,0
+$VERSIONINFO:PRODUCTVERSION#=2,0,0,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
 
 $COLOR:32
 
-'$INCLUDE:'Asc.bm'
-'$INCLUDE:'String.bm'
-'$INCLUDE:'Pathname.bm'
-'$INCLUDE:'Args.bi'
 '$INCLUDE:'ANSIPrint.bi'
+'$INCLUDE:'Args.bi'
+'$INCLUDE:'Asc.bi'
+'$INCLUDE:'Pathname.bi'
+'$INCLUDE:'SAUCE.bi'
+'$INCLUDE:'String.bi'
 
-CONST APP_NAME = "ANSI Print 64"
-CONST CANVAS_WIDTH_MAX = 320 ' max width of our text canvas
-CONST CANVAS_WIDTH_MIN = 1
-CONST CANVAS_HEIGHT_MAX = 120 ' max height of our text canvas
-CONST CANVAS_HEIGHT_MIN = 1
-CONST CANVAS_WIDTH_DEFAULT = 80 ' default width of our text canvas
-CONST CANVAS_HEIGHT_DEFAULT = 25 ' default height of our text canvas
-CONST CANVAS_FONT_DEFAULT = 16 ' default font that we want to use
-CONST ANSI_CPS_DEFAULT = 3600 ' default rendering speed
-CONST ANSI_CPS_MAX = 99999
-CONST ANSI_CPS_MIN = 0
-CONST UPDATES_PER_SECOND = 30
+CONST __APP_NAME = "ANSI Print 64"
+CONST __APP_CANVAS_WIDTH_MAX& = 320&
+CONST __APP_CANVAS_WIDTH_MIN& = 1&
+CONST __APP_CANVAS_HEIGHT_MAX& = 120&
+CONST __APP_CANVAS_HEIGHT_MIN& = 1&
+CONST __APP_CANVAS_WIDTH_DEFAULT& = 80&
+CONST __APP_CANVAS_HEIGHT_DEFAULT& = 25&
+CONST __APP_CANVAS_FONT_DEFAULT& = 16&
+CONST __APP_CANVAS_FONT_ALT& = 8&
+CONST __APP_ANSI_CPS_DEFAULT& = 3600&
+CONST __APP_ANSI_CPS_MAX& = 99999&
+CONST __APP_ANSI_CPS_MIN& = 0&
+CONST __APP_ANSI_CPS_STEP& = 10&
+CONST __APP_UPDATES_PER_SECOND& = 30&
+
 ' Program events
-CONST EVENT_NONE = 0 ' idle
-CONST EVENT_QUIT = 1 ' user wants to quit
-CONST EVENT_CMDS = 2 ' process command line
-CONST EVENT_LOAD = 3 ' user want to load files
-CONST EVENT_DROP = 4 ' user dropped files
-CONST EVENT_DRAW = 5 ' draw next art
+CONST __APP_EVENT_NONE%% = 0%%
+CONST __APP_EVENT_QUIT%% = 1%%
+CONST __APP_EVENT_CMDS%% = 2%%
+CONST __APP_EVENT_LOAD%% = 3%%
+CONST __APP_EVENT_DROP%% = 4%%
+CONST __APP_EVENT_DRAW%% = 5%%
 
-CONST KEY_PLUS& = _ASC_PLUS
-CONST KEY_MINUS& = _ASC_MINUS
-CONST KEY_EQUAL& = _ASC_EQUAL
-CONST KEY_UPPER_F& = ASC_UPPER_F
-CONST KEY_UNDERSCORE& = _ASC_UNDERSCORE
-CONST KEY_LOWER_F& = ASC_LOWER_F
+' Key codes
+CONST __APP_KEY_PLUS& = _ASC_PLUS
+CONST __APP_KEY_MINUS& = _ASC_MINUS
+CONST __APP_KEY_EQUAL& = _ASC_EQUAL
+CONST __APP_KEY_UPPER_F& = ASC_UPPER_F
+CONST __APP_KEY_UNDERSCORE& = _ASC_UNDERSCORE
+CONST __APP_KEY_LOWER_F& = ASC_LOWER_F
+CONST __APP_KEY_SHIFT_DELETE& = 21248&
 
-DIM SHARED Canvas AS LONG ' a handle to the canvas image
-DIM SHARED CanvasSize AS Vector2i ' the width and height of our canvas in characters
-DIM SHARED CanvasFont AS LONG ' just holds the font type (not a font handle!)
-DIM SHARED ANSICPS AS LONG ' rendering speed (0 = no delay; 1 = 1 char / sec, 3600 = 3600 char / sec and so on)
+TYPE __App_StateData
+    canvasImage AS LONG
+    canvasCols AS LONG
+    canvasRows AS LONG
+    canvasFontSize AS LONG
+    ansiCps AS LONG
+END TYPE
 
-' Automatically sets up the window size based on globals
-SUB SetupCanvas
-    ' Free any old canvas
-    IF Canvas < -1 THEN
+DIM __App_State AS __App_StateData
+
+'-----------------------------------------------------------------------------------------------------------------------
+' IMPLEMENTATION INCLUDES
+'-----------------------------------------------------------------------------------------------------------------------
+'$INCLUDE:'ANSIPrint.bm'
+'$INCLUDE:'Args.bm'
+'$INCLUDE:'Asc.bm'
+'$INCLUDE:'Pathname.bm'
+'$INCLUDE:'SAUCE.bm'
+'$INCLUDE:'String.bm'
+
+'-----------------------------------------------------------------------------------------------------------------------
+' PROGRAM ENTRY POINT - Initializes viewer state and dispatches the main event loop.
+'-----------------------------------------------------------------------------------------------------------------------
+CHDIR _STARTDIR$
+__App_State.ansiCps = __APP_ANSI_CPS_DEFAULT
+__App_State.canvasCols = __APP_CANVAS_WIDTH_DEFAULT
+__App_State.canvasRows = __APP_CANVAS_HEIGHT_DEFAULT
+__App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
+__App_SetupCanvas
+_TITLE __APP_NAME + " " + _OS$
+_ALLOWFULLSCREEN _SQUAREPIXELS , _SMOOTH
+_ACCEPTFILEDROP
+
+DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_CMDS
+
+DO
+    SELECT CASE nextEvent
+        CASE __APP_EVENT_QUIT
+            EXIT DO
+
+        CASE __APP_EVENT_CMDS
+            nextEvent = __App_ProcessCommandLine
+
+        CASE __APP_EVENT_LOAD
+            nextEvent = __App_ProcessSelectedFiles
+
+        CASE __APP_EVENT_DROP
+            nextEvent = __App_ProcessDroppedFiles
+
+        CASE ELSE
+            nextEvent = __App_RunWelcomeScreen
+    END SELECT
+LOOP
+SYSTEM
+
+''' @brief Recreates the display canvas image from the current viewer state.
+SUB __App_SetupCanvas ()
+    SHARED __App_State AS __App_StateData
+
+    IF __App_State.canvasImage < _INVALID_IMAGE THEN
         SCREEN 0
-        _FREEIMAGE Canvas
-        Canvas = 0
+        _FREEIMAGE __App_State.canvasImage
+        __App_State.canvasImage = 0
     END IF
 
-    Canvas = _NEWIMAGE(8 * CanvasSize.x, CanvasFont * CanvasSize.y * (1 - (CanvasFont = 8)), 32) ' 8 is the built-in font width
-    SCREEN Canvas ' make the canvas the default screen
-    _FONT CanvasFont ' set the current font
-    LOCATE , , _FALSE ' turn cursor off
+    __App_State.canvasImage = _NEWIMAGE(8 * __App_State.canvasCols, __App_State.canvasFontSize * __App_State.canvasRows * (1 - (__App_State.canvasFontSize = __APP_CANVAS_FONT_ALT)), 32)
+    SCREEN __App_State.canvasImage
+    _FONT __App_State.canvasFontSize
+    LOCATE , , _FALSE
 END SUB
 
-' Welcome screen loop
-FUNCTION OnWelcomeScreen%%
-    const DATA_ANSIPRINT_ANS_3547 = _
+''' @brief Displays the welcome screen and handles interactive configuration and launch actions.
+''' @return The next application event code (__APP_EVENT_*).
+FUNCTION __App_RunWelcomeScreen () AS _BYTE
+    SHARED __App_State AS __App_StateData
+
+    CONST __APP_WELCOME_ART_SIZE& = 3547&
+    CONST __APP_WELCOME_ART_DATA = _
         "eNqsVkWiGzEMvUdRq3IbmklhNp8c5nym6ao732BOWvJVKjmKfqL6O6iAMY8y9PSmbOHpTSWrpfb305ta" + _
         "zf7eZ3n4Of6v2YjHVZtTP/efHAv4QzNUSy0vBAtl1xlcUzFTCW4BCrjFT4mQCiQqCPnWc7/J31KDq7gA" + _
         "vDCTA6zLD2NUwpR7GrhFOvoJtgXhvsXJ18hMjZ+lPr/8j2j6u+/44eNUwjSHJ2/YJwakwukSoc7BxVVB" + _
@@ -94,266 +155,223 @@ FUNCTION OnWelcomeScreen%%
         "LLQRsRIvplXEm7BrEU4J0cVETpNFOFNkpWdFx3FV/o2qfRWk9qmUs7+vX4inQnFpcrZCYolCYlGJogLJ" + _
         "INgx1NnVwMDRL9gzoCgzr0TBJTU3H6vKRHMTg3Q0MZ/8vNTw/Jw0ZDEjAyNjA3Mjc1FeBgZGxgAGCQYQ" + _
         "YGT2dPJVCHN3ZEAFAJ80q0I="
-    CONST SIZE_ANSIPRINT_ANS_3547& = 3547&
 
-    ' Allocate and setup the welcome screen
-    DIM AS LONG img: img = _NEWIMAGE(80 * 8, 16 * 25, 32)
-    SCREEN img
+    DIM welcomeImage AS LONG: welcomeImage = _NEWIMAGE(80 * 8, 16 * 25, 32)
+    SCREEN welcomeImage
 
-    ' Load the ANSI art data
-    DIM AS STRING buffer: buffer = _INFLATE$(_BASE64DECODE$(DATA_ANSIPRINT_ANS_3547), SIZE_ANSIPRINT_ANS_3547&)
+    DIM artBuffer AS STRING: artBuffer = _INFLATE$(_BASE64DECODE$(__APP_WELCOME_ART_DATA), __APP_WELCOME_ART_SIZE)
+    ANSIPrint_Print artBuffer
 
-    ' Render the ANSI art
-    ANSI_Print buffer
-
-    ' Get into a loop and check for input
-    DIM k AS LONG, e AS _BYTE
+    DIM keyCode AS LONG, nextEvent AS _BYTE
     DO
-        k = _KEYHIT
+        keyCode = _KEYHIT
 
-        IF k = _KEY_ESC THEN
-            e = EVENT_QUIT
+        IF keyCode = _KEY_ESC THEN
+            nextEvent = __APP_EVENT_QUIT
 
         ELSEIF _TOTALDROPPEDFILES > 0 THEN
-            e = EVENT_DROP
+            nextEvent = __APP_EVENT_DROP
 
-        ELSEIF k = _KEY_F1 THEN
-            e = EVENT_LOAD
+        ELSEIF keyCode = _KEY_F1 THEN
+            nextEvent = __APP_EVENT_LOAD
 
-        ELSEIF k = KEY_UPPER_F OR k = KEY_LOWER_F THEN
-            CanvasFont = 24 - CanvasFont ' toggle between 16 and 8
+        ELSEIF keyCode = __APP_KEY_UPPER_F _ORELSE keyCode = __APP_KEY_LOWER_F THEN
+            __App_State.canvasFontSize = (__APP_CANVAS_FONT_DEFAULT + __APP_CANVAS_FONT_ALT) - __App_State.canvasFontSize
 
-        ELSEIF k = _KEY_UP THEN
-            CanvasSize.y = CanvasSize.y + 1
-            IF CanvasSize.y > CANVAS_HEIGHT_MAX THEN CanvasSize.y = CANVAS_HEIGHT_MAX
+        ELSEIF keyCode = _KEY_UP THEN
+            __App_State.canvasRows = __App_State.canvasRows + 1
+            IF __App_State.canvasRows > __APP_CANVAS_HEIGHT_MAX THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MAX
 
-        ELSEIF k = _KEY_DOWN THEN
-            CanvasSize.y = CanvasSize.y - 1
-            IF CanvasSize.y < CANVAS_HEIGHT_MIN THEN CanvasSize.y = CANVAS_HEIGHT_MIN
+        ELSEIF keyCode = _KEY_DOWN THEN
+            __App_State.canvasRows = __App_State.canvasRows - 1
+            IF __App_State.canvasRows < __APP_CANVAS_HEIGHT_MIN THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MIN
 
-        ELSEIF k = _KEY_LEFT THEN
-            CanvasSize.x = CanvasSize.x - 1
-            IF CanvasSize.x < CANVAS_WIDTH_MIN THEN CanvasSize.x = CANVAS_WIDTH_MIN
+        ELSEIF keyCode = _KEY_LEFT THEN
+            __App_State.canvasCols = __App_State.canvasCols - 1
+            IF __App_State.canvasCols < __APP_CANVAS_WIDTH_MIN THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MIN
 
-        ELSEIF k = _KEY_RIGHT THEN
-            CanvasSize.x = CanvasSize.x + 1
-            IF CanvasSize.x > CANVAS_WIDTH_MAX THEN CanvasSize.x = CANVAS_WIDTH_MAX
+        ELSEIF keyCode = _KEY_RIGHT THEN
+            __App_State.canvasCols = __App_State.canvasCols + 1
+            IF __App_State.canvasCols > __APP_CANVAS_WIDTH_MAX THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MAX
 
-        ELSEIF k = KEY_PLUS OR k = KEY_EQUAL THEN
-            ANSICPS = ANSICPS + 10
-            IF ANSICPS > ANSI_CPS_MAX THEN ANSICPS = ANSI_CPS_MAX
+        ELSEIF keyCode = __APP_KEY_PLUS _ORELSE keyCode = __APP_KEY_EQUAL THEN
+            __App_State.ansiCps = __App_State.ansiCps + __APP_ANSI_CPS_STEP
+            IF __App_State.ansiCps > __APP_ANSI_CPS_MAX THEN __App_State.ansiCps = __APP_ANSI_CPS_MAX
 
-        ELSEIF k = KEY_MINUS OR k = KEY_UNDERSCORE THEN
-            ANSICPS = ANSICPS - 10
-            IF ANSICPS < ANSI_CPS_MIN THEN ANSICPS = ANSI_CPS_MIN
-
+        ELSEIF keyCode = __APP_KEY_MINUS _ORELSE keyCode = __APP_KEY_UNDERSCORE THEN
+            __App_State.ansiCps = __App_State.ansiCps - __APP_ANSI_CPS_STEP
+            IF __App_State.ansiCps < __APP_ANSI_CPS_MIN THEN __App_State.ansiCps = __APP_ANSI_CPS_MIN
         END IF
 
         COLOR Yellow, Purple
-        LOCATE 15, 56: PRINT USING "##"; CanvasFont
-        LOCATE 17, 58: PRINT USING "###"; CanvasSize.y
-        LOCATE 19, 57: PRINT USING "###"; CanvasSize.x
-        LOCATE 21, 57: PRINT USING "#####"; ANSICPS
+        LOCATE 15, 56: PRINT USING "##"; __App_State.canvasFontSize
+        LOCATE 17, 58: PRINT USING "###"; __App_State.canvasRows
+        LOCATE 19, 57: PRINT USING "###"; __App_State.canvasCols
+        LOCATE 21, 57: PRINT USING "#####"; __App_State.ansiCps
 
-        _LIMIT UPDATES_PER_SECOND
-    LOOP WHILE e = EVENT_NONE
+        _LIMIT __APP_UPDATES_PER_SECOND
+    LOOP WHILE nextEvent = __APP_EVENT_NONE
 
-    ' Free screen image
     SCREEN 0
-    _FREEIMAGE img
+    _FREEIMAGE welcomeImage
 
-    OnWelcomeScreen = e
+    __App_RunWelcomeScreen = nextEvent
 END FUNCTION
 
-' Initializes, loads and renders an ANSI file
-' Also checks for input, shows info etc
-FUNCTION DoFileDraw%% (fileName AS STRING)
-    DoFileDraw = EVENT_DRAW ' default event is to draw next file
+''' @brief Loads and renders a single ANSI art file and waits for user input.
+''' @param fileName Path to the ANSI file to display.
+''' @return The next application event code (__APP_EVENT_DRAW or __APP_EVENT_DROP).
+FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
+    SHARED __App_State AS __App_StateData
+
+    __App_DisplayFile = __APP_EVENT_DRAW
 
     IF NOT _FILEEXISTS(fileName) THEN
-        _MESSAGEBOX APP_NAME, "Failed to load: " + fileName, "error"
-
+        _MESSAGEBOX __APP_NAME, "Failed to load: " + fileName, "error"
         EXIT FUNCTION
     END IF
 
-    ' Read the contents of the whole file into memory
-    DIM buffer AS STRING: buffer = _READFILE$(fileName)
+    DIM artBuffer AS STRING: artBuffer = _READFILE$(fileName)
 
-    ' Check if the file has a SAUCE record and if so setup canvas properties using it
-    IF SAUCE_IsPresent(buffer) THEN
-        DIM sauce AS SAUCEType: SAUCE_Read buffer, sauce
-        CanvasSize.x = ANSI_GetWidth(sauce)
-        CanvasSize.y = ANSI_GetHeight(sauce)
-        CanvasFont = ANSI_GetFontHeight(sauce)
+    IF SAUCE_IsPresent(artBuffer) THEN
+        DIM sauceData AS SAUCE: SAUCE_Read artBuffer, sauceData
+        __App_State.canvasCols = ANSIPrint_GetWidth(sauceData)
+        __App_State.canvasRows = ANSIPrint_GetHeight(sauceData)
+        __App_State.canvasFontSize = ANSIPrint_GetFontHeight(sauceData)
     END IF
 
-    ' Now setup the canvas to draw on
-    SetupCanvas
+    __App_SetupCanvas
 
-    ' Set the app title to display the file name
-    _TITLE APP_NAME + " - " + Pathname_GetFileName(fileName)
+    _TITLE __APP_NAME + " - " + Pathname_GetFileName(fileName)
 
-    COLOR DarkGray, Black ' reset the foregound and background colors
-    CLS ' this will reset the cursor to 1, 1
-    ANSI_ResetEmulator
-    ANSI_SetEmulationSpeed ANSICPS
-    DIM dummy AS _BYTE: dummy = ANSI_PrintString(buffer) ' print and ignore return value
+    COLOR DarkGray, Black
+    CLS
+    ANSIPrint_ResetEmulator
+    ANSIPrint_SetEmulationSpeed __App_State.ansiCps
+    DIM ignoredResult AS _BYTE: ignoredResult = ANSIPrint_PrintString(artBuffer)
 
-    _TITLE APP_NAME + " - [ESC to EXIT] - " + Pathname_GetFileName(fileName)
+    _TITLE __APP_NAME + " - [ESC to EXIT] - " + Pathname_GetFileName(fileName)
 
-    DIM AS LONG k
-
+    DIM keyCode AS LONG
     DO
-        k = _KEYHIT
+        keyCode = _KEYHIT
 
         IF _TOTALDROPPEDFILES > 0 THEN
-            DoFileDraw = EVENT_DROP
+            __App_DisplayFile = __APP_EVENT_DROP
             EXIT DO
-        ELSEIF k = 21248 THEN ' Shift + Delete - you known what it does
-            IF _MESSAGEBOX(APP_NAME, "Are you sure you want to delete " + fileName + " permanently?", "yesno", "question", 0) = 1 THEN
+        ELSEIF keyCode = __APP_KEY_SHIFT_DELETE THEN
+            IF _MESSAGEBOX(__APP_NAME, "Are you sure you want to delete " + fileName + " permanently?", "yesno", "question", 0) = 1 THEN
                 KILL fileName
                 EXIT DO
             END IF
         END IF
 
-        _LIMIT UPDATES_PER_SECOND
-    LOOP UNTIL k = _KEY_ESC
+        _LIMIT __APP_UPDATES_PER_SECOND
+    LOOP UNTIL keyCode = _KEY_ESC
 
-    _TITLE APP_NAME + " " + _OS$ ' Set app title to the way it was
+    _TITLE __APP_NAME + " " + _OS$
 END FUNCTION
 
-' Processes the command line one file at a time
-FUNCTION OnCommandLine%%
-    DIM e AS _BYTE: e = EVENT_NONE
+''' @brief Parses command-line options and displays any specified files.
+''' @return The next application event code (__APP_EVENT_*).
+FUNCTION __App_ProcessCommandLine () AS _BYTE
+    SHARED __App_State AS __App_StateData
+
+    DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_NONE
 
     IF Args_GetArgumentIndex("?") > 0 THEN
-        _MESSAGEBOX APP_NAME, APP_NAME + CHR$(_KEY_ENTER) + _
-            "Syntax: ANSIPrintDemo [ansi_art.ans]" + CHR$(_KEY_ENTER) + _
-            "  -w/--width x      : Text canvas width" + CHR$(_KEY_ENTER) + _
-            "  -h/--height x     : Text canvas height" + CHR$(_KEY_ENTER) + _
-            "  -f/--fontheight x : Font height" + CHR$(_KEY_ENTER) + _
-            "  -s/--speed x      : Characters / second" + CHR$(_KEY_ENTER) + _
-            "  -?                : Shows this message" + STRING$(2, _KEY_ENTER) + _
-            "Copyright (c) 2026, Samuel Gomes" + STRING$(2, _KEY_ENTER) + _
+        _MESSAGEBOX __APP_NAME, __APP_NAME + _CHR_CR + _
+            "Syntax: ANSIPrint64 [options] [ansi_art.ans]" + _CHR_CR + _
+            "  -w/--width x      : Text canvas width" + _CHR_CR + _
+            "  -h/--height x     : Text canvas height" + _CHR_CR + _
+            "  -f/--fontheight x : Font height" + _CHR_CR + _
+            "  -s/--speed x      : Characters / second" + _CHR_CR + _
+            "  -?                : Shows this message" + STRING$(2, _ASC_CR) + _
+            "Copyright (c) 2026, Samuel Gomes" + STRING$(2, _ASC_CR) + _
             "https://github.com/a740g/", "info"
 
-        e = EVENT_QUIT
+        nextEvent = __APP_EVENT_QUIT
     ELSE
         DIM argName AS STRING
-        DIM argIndex AS LONG: argIndex = 1 ' start with the first argument
+        DIM argIndex AS LONG: argIndex = 1
 
         DO
             argName = Args_GetArgumentName("w|width|h|height|f|fontheight|s|speed", argIndex)
 
             SELECT CASE argName
-                CASE _STR_EMPTY ' no more arguments
+                CASE _STR_EMPTY
                     EXIT DO
 
                 CASE "w", "width"
-                    argIndex = argIndex + 1 ' value at next index
-                    CanvasSize.x = _CLAMP(VAL(COMMAND$(argIndex)), CANVAS_WIDTH_MIN, CANVAS_WIDTH_MAX)
+                    argIndex = argIndex + 1
+                    __App_State.canvasCols = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_WIDTH_MIN, __APP_CANVAS_WIDTH_MAX)
 
                 CASE "h", "height"
-                    argIndex = argIndex + 1 ' value at next index
-                    CanvasSize.y = _CLAMP(VAL(COMMAND$(argIndex)), CANVAS_HEIGHT_MIN, CANVAS_HEIGHT_MAX)
+                    argIndex = argIndex + 1
+                    __App_State.canvasRows = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_HEIGHT_MIN, __APP_CANVAS_HEIGHT_MAX)
 
                 CASE "f", "fontheight"
-                    argIndex = argIndex + 1 ' value at next index
-                    CanvasFont = VAL(COMMAND$(argIndex))
-                    IF CanvasFont <> 8 THEN CanvasFont = 16
+                    argIndex = argIndex + 1
+                    __App_State.canvasFontSize = VAL(COMMAND$(argIndex))
+                    IF __App_State.canvasFontSize <> __APP_CANVAS_FONT_ALT THEN __App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
 
                 CASE "s", "speed"
-                    argIndex = argIndex + 1 ' value at next index
-                    ANSICPS = _CLAMP(VAL(COMMAND$(argIndex)), ANSI_CPS_MIN, ANSI_CPS_MAX)
+                    argIndex = argIndex + 1
+                    __App_State.ansiCps = _CLAMP(VAL(COMMAND$(argIndex)), __APP_ANSI_CPS_MIN, __APP_ANSI_CPS_MAX)
 
-                CASE ELSE ' probably a file name
-                    e = DoFileDraw(COMMAND$(argIndex))
-                    IF e <> EVENT_DRAW THEN EXIT DO
-
+                CASE ELSE
+                    nextEvent = __App_DisplayFile(COMMAND$(argIndex))
+                    IF nextEvent <> __APP_EVENT_DRAW THEN EXIT DO
             END SELECT
 
-            argIndex = argIndex + 1 ' move to the next index
-        LOOP WHILE LEN(argName)
+            argIndex = argIndex + 1
+        LOOP WHILE LEN(argName) > 0
     END IF
 
-    OnCommandLine = e
+    __App_ProcessCommandLine = nextEvent
 END FUNCTION
 
-' Processes dropped files one file at a time
-FUNCTION OnDroppedFiles%%
-    ' Make a copy of the dropped file and clear the list
-    REDIM fileNames(1 TO _TOTALDROPPEDFILES) AS STRING
-    DIM i AS _UNSIGNED LONG
-    DIM e AS _BYTE: e = EVENT_NONE
+''' @brief Displays all files dropped onto the application window.
+''' @return The next application event code (__APP_EVENT_*).
+FUNCTION __App_ProcessDroppedFiles () AS _BYTE
+    DIM dropCount AS LONG: dropCount = _TOTALDROPPEDFILES
+    DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_NONE
+    IF dropCount <= 0 THEN EXIT FUNCTION
 
-    FOR i = 1 TO _TOTALDROPPEDFILES
+    REDIM fileNames(1 TO dropCount) AS STRING
+    DIM i AS LONG
+
+    FOR i = 1 TO dropCount
         fileNames(i) = _DROPPEDFILE(i)
-    NEXT
-    _FINISHDROP ' This is critical
+    NEXT i
+    _FINISHDROP
 
-    ' Now play the dropped file one at a time
     FOR i = LBOUND(fileNames) TO UBOUND(fileNames)
-        e = DoFileDraw(fileNames(i))
-        IF e <> EVENT_DRAW THEN EXIT FOR
-    NEXT
+        nextEvent = __App_DisplayFile(fileNames(i))
+        IF nextEvent <> __APP_EVENT_DRAW THEN EXIT FOR
+    NEXT i
 
-    OnDroppedFiles = e
+    __App_ProcessDroppedFiles = nextEvent
 END FUNCTION
 
-' Processes a list of files selected by the user
-FUNCTION OnSelectedFiles%%
-    DIM ofdList AS STRING
-    DIM e AS _BYTE: e = EVENT_NONE
+''' @brief Prompts the user to select files and displays each selected file.
+''' @return The next application event code (__APP_EVENT_*).
+FUNCTION __App_ProcessSelectedFiles () AS _BYTE
+    DIM selectedList AS STRING
+    DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_NONE
 
-    ofdList = _OPENFILEDIALOG$(APP_NAME, , "*.ans|*.ANS|*.asc|*.ASC|*.diz|*.DIZ|*.nfo|*.NFO|*.txt|*.TXT", "ANSI Art Files", _TRUE)
-    IF LEN(ofdList) = 0 THEN EXIT FUNCTION
+    selectedList = _OPENFILEDIALOG$(__APP_NAME, , "*.ans|*.ANS|*.asc|*.ASC|*.diz|*.DIZ|*.nfo|*.NFO|*.txt|*.TXT", "ANSI Art Files", _TRUE)
+    IF LEN(selectedList) = 0 THEN EXIT FUNCTION
 
     REDIM fileNames(0 TO 0) AS STRING
-    DIM AS LONG i, j
+    DIM i AS LONG, tokenCount AS LONG
 
-    j = String_Tokenize(ofdList, "|", _STR_EMPTY, _FALSE, fileNames())
+    tokenCount = String_Tokenize(selectedList, "|", _STR_EMPTY, _FALSE, fileNames())
 
-    FOR i = 0 TO j - 1
-        e = DoFileDraw(fileNames(i))
-        IF e <> EVENT_DRAW THEN EXIT FOR
-    NEXT
+    FOR i = 0 TO tokenCount - 1
+        nextEvent = __App_DisplayFile(fileNames(i))
+        IF nextEvent <> __APP_EVENT_DRAW THEN EXIT FOR
+    NEXT i
 
-    OnSelectedFiles = e
+    __App_ProcessSelectedFiles = nextEvent
 END FUNCTION
-
-'-----------------------------------------------------------------------------------------------------------------------
-' PROGRAM ENTRY POINT
-'-----------------------------------------------------------------------------------------------------------------------
-CHDIR _STARTDIR$ ' Change to the directory specifed by the environment
-ANSICPS = ANSI_CPS_DEFAULT ' set default speed
-CanvasSize.x = CANVAS_WIDTH_DEFAULT ' set default width
-CanvasSize.y = CANVAS_HEIGHT_DEFAULT ' set default height
-CanvasFont = CANVAS_FONT_DEFAULT ' set default font
-SetupCanvas ' set the initial window size
-_TITLE APP_NAME + " " + _OS$ ' Set app title to the way it was
-_ALLOWFULLSCREEN _SQUAREPIXELS , _SMOOTH ' Allow the program window to run fullscreen with Alt+Enter
-_ACCEPTFILEDROP ' Enable drag and drop of files
-
-DIM event AS _BYTE: event = EVENT_CMDS ' defaults to command line event on program entry
-
-' Event loop
-DO
-    SELECT CASE event
-        CASE EVENT_QUIT
-            EXIT DO
-
-        CASE EVENT_CMDS
-            event = OnCommandLine
-
-        CASE EVENT_LOAD
-            event = OnSelectedFiles
-
-        CASE EVENT_DROP
-            event = OnDroppedFiles
-
-        CASE ELSE
-            event = OnWelcomeScreen
-    END SELECT
-LOOP
-
-SYSTEM

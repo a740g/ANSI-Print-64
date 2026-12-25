@@ -7,17 +7,6 @@
 
 $INCLUDEONCE
 
-OPTION _EXPLICIT
-
-'$INCLUDE:'String.bi'
-'$INCLUDE:'Asc.bi'
-
-CONST __SAUCE_RECORD_SIZE~%% = 128~%%
-CONST __SAUCE_COMMENT_SIZE~%% = 64~%%
-CONST __SAUCE_EOF_CHARACTER~%% = 26~%%
-CONST __SAUCE_ID = "SAUCE"
-CONST __SAUCE_COMMENT_ID = "COMNT"
-
 CONST SAUCE_DATATYPE_NONE~%% = 0~%%
 CONST SAUCE_DATATYPE_CHARACTER~%% = 1~%%
 CONST SAUCE_DATATYPE_BITMAP~%% = 2~%%
@@ -27,7 +16,6 @@ CONST SAUCE_DATATYPE_BINARYTEXT~%% = 5~%%
 CONST SAUCE_DATATYPE_XBIN~%% = 6~%%
 CONST SAUCE_DATATYPE_ARCHIVE~%% = 7~%%
 CONST SAUCE_DATATYPE_EXECUTABLE~%% = 8~%%
-CONST __SAUCE_DATATYPE_COUNT~%% = 9~%%
 
 CONST SAUCE_FILETYPE_NONE_UNDEFINED~%% = 0~%%
 CONST SAUCE_FILETYPE_CHARACTER_ASCII~%% = 0~%%
@@ -96,476 +84,198 @@ CONST SAUCE_FILETYPE_ARCHIVE_SQZ~%% = 9~%%
 CONST SAUCE_FILETYPE_EXECUTABLE_BINARY~%% = 0~%%
 CONST SAUCE_FILETYPE_EXECUTABLE_SCRIPT~%% = SAUCE_FILETYPE_CHARACTER_SOURCE
 
-' This is the actual main SAUCE record that is used internally
-TYPE __SAUCERecordType
+' Fixed 128-byte SAUCE binary record layout used internally
+TYPE __SAUCE_Record
     id AS STRING * 5
-    version AS _UNSIGNED INTEGER
+    recordVersion AS _UNSIGNED INTEGER
     caption AS STRING * 35
     author AS STRING * 20
-    group AS STRING * 20
-    date AS STRING * 8
+    groupName AS STRING * 20
+    recordDate AS STRING * 8
     fileSize AS _UNSIGNED LONG
     dataType AS _UNSIGNED _BYTE
     fileType AS _UNSIGNED _BYTE
-    tInfo1 AS _UNSIGNED INTEGER
-    tInfo2 AS _UNSIGNED INTEGER
-    tInfo3 AS _UNSIGNED INTEGER
-    tInfo4 AS _UNSIGNED INTEGER
+    typeInfo1 AS _UNSIGNED INTEGER
+    typeInfo2 AS _UNSIGNED INTEGER
+    typeInfo3 AS _UNSIGNED INTEGER
+    typeInfo4 AS _UNSIGNED INTEGER
     commentLines AS _UNSIGNED _BYTE
-    tFlags AS _UNSIGNED _BYTE
-    tInfoS AS STRING * 22
+    typeFlags AS _UNSIGNED _BYTE
+    typeInfoText AS STRING * 22
 END TYPE
 
-' This is what the caller should use to use the library functions
-TYPE SAUCEType
-    record AS __SAUCERecordType
-    comments AS STRING ' __SAUCE_COMMENT_SIZE * SAUCERecordType.commentLines
+' Public SAUCE container including optional comment lines
+TYPE SAUCE
+    record AS __SAUCE_Record
+    comments AS STRING
 END TYPE
 
-'-----------------------------------------------------------------------------------------------------------------------
-' TEST CODE
-'-----------------------------------------------------------------------------------------------------------------------
-'DIM buffer AS STRING: buffer = _READFILE$("C:\Users\samue\source\repos\a740g\ANSI-Print-64\demos\aa-fldontcare.ans")
-
-'PRINT SAUCE_IsPresent(buffer)
-
-'DIM sauce AS SAUCEType: SAUCE_Read buffer, sauce
-
-'PRINT SAUCE_GetAuthor(sauce)
-'PRINT SAUCE_GetDataType(sauce)
-'PRINT SAUCE_GetFileType(sauce)
-'PRINT SAUCE_GetTypeInfoLong1(sauce), SAUCE_GetTypeInfoLong2(sauce)
-'PRINT _BIN$(SAUCE_GetTypeFlags(sauce))
-'PRINT SAUCE_GetTypeInfoString(sauce)
-'END
-'-----------------------------------------------------------------------------------------------------------------------
-
-' Returns the position of the SAUCE record in a string buffer
-FUNCTION __SAUCE_GetRecordPosition~& (buffer AS STRING)
-    IF LEN(buffer) >= __SAUCE_RECORD_SIZE THEN
-        DIM position AS _UNSIGNED LONG: position = 1 + LEN(buffer) - __SAUCE_RECORD_SIZE
-
-        IF __SAUCE_ID = MID$(buffer, position, LEN(__SAUCE_ID)) THEN
-            __SAUCE_GetRecordPosition = position
-        END IF
-    END IF
-END FUNCTION
-
-
-' Returns the position of the SAUCE comment block in a string buffer
-' The SAUCE record should be read pior to calling this function!
-FUNCTION __SAUCE_GetCommentBlockPosition~& (buffer AS STRING, sauceRecord AS __SAUCERecordType)
-    DIM commentBlockSize AS _UNSIGNED LONG: commentBlockSize = LEN(__SAUCE_COMMENT_ID) + sauceRecord.commentLines * __SAUCE_COMMENT_SIZE
-    DIM totalRecordSize AS _UNSIGNED LONG: totalRecordSize = commentBlockSize + LEN(sauceRecord)
-
-    IF LEN(buffer) >= totalRecordSize THEN
-        DIM position AS _UNSIGNED LONG: position = 1 + LEN(buffer) - totalRecordSize
-
-        IF __SAUCE_COMMENT_ID = MID$(buffer, position, LEN(__SAUCE_COMMENT_ID)) THEN
-            __SAUCE_GetCommentBlockPosition = position
-        END IF
-    END IF
-END FUNCTION
-
-
-' Detects the presence of a SAUCE record in a memory loaded file
-FUNCTION SAUCE_IsPresent%% (buffer AS STRING)
-    SAUCE_IsPresent = __SAUCE_GetRecordPosition(buffer) > 0
-END FUNCTION
-
-
-' Removes a SAUCE record from a memory loaded file if it is present
-SUB SAUCE_Remove (buffer AS STRING)
-    IF __SAUCE_GetRecordPosition(buffer) > 0 THEN
-        DIM sauce AS SAUCEType: SAUCE_Read buffer, sauce
-
-        ' The total size of the SAUCE record is sizeof(EOF byte) + sizeof(comment block) + sizeof(SAUCE record)
-        DIM bytesToRemove AS _UNSIGNED LONG: bytesToRemove = _SIZE_OF_BYTE + LEN(sauce.record)
-
-        ' Add the comments block if we have one
-        IF LEN(sauce.comments) > 0 THEN bytesToRemove = bytesToRemove + LEN(__SAUCE_COMMENT_ID) + LEN(sauce.comments)
-
-        IF LEN(buffer) >= bytesToRemove THEN
-            buffer = LEFT$(buffer, LEN(buffer) - bytesToRemove)
-        END IF
-    END IF
-END SUB
-
-
-' Initializes a sauce record (everything is cleared to defaults)
-SUB SAUCE_Initialize (sauce AS SAUCEType)
-    ' Zero everything
-    DIM newSauce AS SAUCEType: sauce = newSauce
-
-    ' Set the SAUCE ID
-    sauce.record.id = __SAUCE_ID
-
-    ' Set the current date
-    DIM systemDate AS STRING: systemDate = DATE$
-    sauce.record.date = RIGHT$(systemDate, 4) + LEFT$(systemDate, 2) + MID$(systemDate, 4, 2)
-END SUB
-
-
-' Reads the SAUCE record from a memory loaded file
-' If there is none, it will simply initialize the SAUCE record
-SUB SAUCE_Read (buffer AS STRING, sauce AS SAUCEType)
-    DIM position AS _UNSIGNED LONG: position = __SAUCE_GetRecordPosition(buffer)
-
-    IF position > 0 THEN
-        ' Read in the SAUCE record first
-        DIM sauceRecSrcPtr AS _MEM: sauceRecSrcPtr = _MEM(_OFFSET(buffer) + position - 1, LEN(sauce.record))
-        DIM sauceRecDstPtr AS _MEM: sauceRecDstPtr = _MEM(sauce.record)
-
-        _MEMCOPY sauceRecSrcPtr, sauceRecSrcPtr.OFFSET, LEN(sauce.record) TO sauceRecDstPtr, sauceRecDstPtr.OFFSET
-
-        _MEMFREE sauceRecDstPtr
-        _MEMFREE sauceRecSrcPtr
-
-        ' Get the position a comment block
-        position = __SAUCE_GetCommentBlockPosition(buffer, sauce.record)
-
-        IF position > 0 THEN
-            sauce.comments = MID$(buffer, position + LEN(__SAUCE_COMMENT_ID), sauce.record.commentLines * __SAUCE_COMMENT_SIZE) ' read comments
-        ELSE
-            sauce.comments = _STR_EMPTY ' no comments
-        END IF
-
-    ELSE
-        SAUCE_Initialize sauce
-    END IF
-END SUB
-
-
-' Writes (attaches) the SAUCE record to a memory loaded file
-' If the SAUCE record is not initialized then it is automatically initialized
-' The size field in the record is automatically adjusted
-SUB SAUCE_Write (sauce AS SAUCEType, buffer AS STRING)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    ' Remove any existing record
-    SAUCE_Remove buffer
-
-    ' Update the file size
-    sauce.record.fileSize = LEN(buffer)
-
-    ' Add the EOF marker
-    buffer = buffer + CHR$(__SAUCE_EOF_CHARACTER)
-
-    ' Add the comment block if needed
-    IF LEN(sauce.comments) > 0 THEN
-        buffer = buffer + __SAUCE_COMMENT_ID + sauce.comments
-    END IF
-
-    ' Now add the SAUCE record
-    buffer = buffer + SPACE$(LEN(sauce.record))
-    DIM sauceRecSrcPtr AS _MEM: sauceRecSrcPtr = _MEM(sauce.record)
-    DIM sauceRecDstPtr AS _MEM: sauceRecDstPtr = _MEM(_OFFSET(buffer) + LEN(buffer) - LEN(sauce.record), LEN(sauce.record))
-
-    _MEMCOPY sauceRecSrcPtr, sauceRecSrcPtr.OFFSET, LEN(sauce.record) TO sauceRecDstPtr, sauceRecDstPtr.OFFSET
-
-    _MEMFREE sauceRecDstPtr
-    _MEMFREE sauceRecSrcPtr
-END SUB
-
-
-' Returns the SAUCE record version
-FUNCTION SAUCE_GetVersion~% (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetVersion = sauce.record.version
-END FUNCTION
-
-
-' Gets the SAUCE file title
-FUNCTION SAUCE_GetTitle$ (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetTitle = sauce.record.caption
-END FUNCTION
-
-
-' Sets the SAUCE file title
-SUB SAUCE_SetTitle (sauce AS SAUCEType, caption AS STRING)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.caption = caption
-END SUB
-
-
-' Gets the SAUCE file author
-FUNCTION SAUCE_GetAuthor$ (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetAuthor = sauce.record.author
-END FUNCTION
-
-
-' Sets the SAUCE file author
-SUB SAUCE_SetAuthor (sauce AS SAUCEType, author AS STRING)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.author = author
-END SUB
-
-
-' Gets the SAUCE file group
-FUNCTION SAUCE_GetGroup$ (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetGroup = sauce.record.group
-END FUNCTION
-
-
-' Sets the SAUCE file group
-SUB SAUCE_SetGroup (sauce AS SAUCEType, group AS STRING)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.group = group
-END SUB
-
-
-' Gets the SAUCE file date in CCYYMMDD format
-FUNCTION SAUCE_GetDate$ (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetDate = sauce.record.date
-END FUNCTION
-
-
-' Sets the SAUCE file date in CCYYMMDD format
-SUB SAUCE_SetDate (sauce AS SAUCEType, dateString AS STRING)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    ' Do some validation
-    IF Asc_IsDecimalDigit(ASC(dateString, 1)) THEN
-        IF Asc_IsDecimalDigit(ASC(dateString, 2)) THEN
-            IF Asc_IsDecimalDigit(ASC(dateString, 3)) THEN
-                IF Asc_IsDecimalDigit(ASC(dateString, 4)) THEN
-                    IF Asc_IsDecimalDigit(ASC(dateString, 5)) THEN
-                        IF Asc_IsDecimalDigit(ASC(dateString, 6)) THEN
-                            IF Asc_IsDecimalDigit(ASC(dateString, 7)) THEN
-                                IF Asc_IsDecimalDigit(ASC(dateString, 8)) THEN
-                                    sauce.record.date = dateString
-                                    EXIT SUB
-                                END IF
-                            END IF
-                        END IF
-                    END IF
-                END IF
-            END IF
-        END IF
-    END IF
-
-    ERROR _ERR_ILLEGAL_FUNCTION_CALL
-END SUB
-
-
-' Returns the original file size not including the SAUCE information
-FUNCTION SAUCE_GetFileSize~& (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetFileSize = sauce.record.fileSize
-END FUNCTION
-
-
-' Gets the SAUCE data type
-FUNCTION SAUCE_GetDataType~& (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetDataType = sauce.record.dataType
-END FUNCTION
-
-
-' Sets the SAUCE data type
-SUB SAUCE_SetDataType (sauce AS SAUCEType, dataType AS _UNSIGNED LONG)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    ' Do some validation
-    IF dataType < __SAUCE_DATATYPE_COUNT THEN
-        sauce.record.dataType = dataType
-    ELSE
-        ERROR _ERR_ILLEGAL_FUNCTION_CALL
-    END IF
-END SUB
-
-
-' Gets the SAUCE file type
-FUNCTION SAUCE_GetFileType~& (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetFileType = sauce.record.fileType
-END FUNCTION
-
-
-' Sets the SAUCE file type
-SUB SAUCE_SetFileType (sauce AS SAUCEType, fileType AS _UNSIGNED LONG)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.fileType = fileType
-END SUB
-
-
-' Gets the SAUCE Info1 field
-FUNCTION SAUCE_GetTypeInfoLong1~& (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetTypeInfoLong1 = sauce.record.tInfo1
-END FUNCTION
-
-
-' Sets the SAUCE Info1 field
-SUB SAUCE_SetTypeInfoLong1 (sauce AS SAUCEType, typeInfo AS _UNSIGNED LONG)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.tInfo1 = typeInfo
-END SUB
-
-
-' Gets the SAUCE Info2 field
-FUNCTION SAUCE_GetTypeInfoLong2~& (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetTypeInfoLong2 = sauce.record.tInfo2
-END FUNCTION
-
-
-' Sets the SAUCE Info2 field
-SUB SAUCE_SetTypeInfoLong2 (sauce AS SAUCEType, typeInfo AS _UNSIGNED LONG)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.tInfo2 = typeInfo
-END SUB
-
-
-' Gets the SAUCE Info3 field
-FUNCTION SAUCE_GetTypeInfoLong3~& (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetTypeInfoLong3 = sauce.record.tInfo3
-END FUNCTION
-
-
-' Sets the SAUCE Info3 field
-SUB SAUCE_SetTypeInfoLong3 (sauce AS SAUCEType, typeInfo AS _UNSIGNED LONG)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.tInfo3 = typeInfo
-END SUB
-
-
-' Gets the SAUCE Info4 field
-FUNCTION SAUCE_GetTypeInfoLong4~& (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetTypeInfoLong4 = sauce.record.tInfo4
-END FUNCTION
-
-
-' Sets the SAUCE Info4 field
-SUB SAUCE_SetTypeInfoLong4 (sauce AS SAUCEType, typeInfo AS _UNSIGNED LONG)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.tInfo4 = typeInfo
-END SUB
-
-
-' Gets the number of SAUCE comment lines
-FUNCTION SAUCE_GetCommentLines~%% (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetCommentLines = sauce.record.commentLines
-END FUNCTION
-
-
-' Gets the SAUCE type flags
-FUNCTION SAUCE_GetTypeFlags~%% (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetTypeFlags = sauce.record.tFlags
-END FUNCTION
-
-
-' Sets the SAUCE type flags
-SUB SAUCE_SetTypeFlags (sauce AS SAUCEType, typeFlags AS _UNSIGNED _BYTE)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.tFlags = typeFlags
-END SUB
-
-
-' Gets the SAUCE type info string
-FUNCTION SAUCE_GetTypeInfoString$ (sauce AS SAUCEType)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    SAUCE_GetTypeInfoString = String_ConvertToBStr(sauce.record.tInfoS)
-END FUNCTION
-
-
-' Sets the SAUCE type info string
-SUB SAUCE_SetTypeInfoString (sauce AS SAUCEType, typeInfo AS STRING)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    sauce.record.tInfoS = LEFT$(typeInfo, LEN(sauce.record.tInfoS) - 1) + _CHR_NUL
-END SUB
-
-
-' Gets a SAUCE comment line
-' commentLine can (1 - 255)
-FUNCTION SAUCE_GetComment$ (sauce AS SAUCEType, commentLine AS _UNSIGNED _BYTE)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    IF sauce.record.commentLines > 0 THEN
-        SAUCE_GetComment = MID$(sauce.comments, 1 + (commentLine - 1) * __SAUCE_COMMENT_SIZE, __SAUCE_COMMENT_SIZE)
-    ELSE
-        ERROR _ERR_ILLEGAL_FUNCTION_CALL
-    END IF
-END FUNCTION
-
-
-' Sets a SAUCE comment line
-' commentLine can (1 - 255)
-SUB SAUCE_SetComment (sauce AS SAUCEType, commentLine AS _UNSIGNED _BYTE, comment AS STRING)
-    ' Initialze the sauce record if needed
-    IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
-
-    ' Calculate the total comment size based on commentLine
-    DIM totalSize AS _UNSIGNED LONG: totalSize = commentLine * __SAUCE_COMMENT_SIZE
-
-    ' Grow the comments buffer if it is less than the total size
-    IF totalSize > LEN(sauce.comments) THEN
-        sauce.comments = sauce.comments + SPACE$(totalSize - LEN(sauce.comments))
-        sauce.record.commentLines = commentLine ' update the number of lines
-    END IF
-
-    ' Now insert the comment line
-    MID$(sauce.comments, 1 + (commentLine - 1) * __SAUCE_COMMENT_SIZE, __SAUCE_COMMENT_SIZE) = LEFT$(comment, __SAUCE_COMMENT_SIZE)
-END SUB
+''' @brief Detects whether a memory buffer ends with a SAUCE record.
+''' @param buffer Raw file contents.
+''' @return _TRUE if a SAUCE record is present, otherwise _FALSE.
+DECLARE FUNCTION SAUCE_IsPresent (buffer AS STRING) AS _BYTE
+
+''' @brief Removes an existing SAUCE record (and comment block) from a buffer.
+''' @param buffer Raw file contents; modified in place if a SAUCE record is found.
+DECLARE SUB SAUCE_Remove (buffer AS STRING)
+
+''' @brief Initializes a SAUCE structure with default values and the current date.
+''' @param sauceData SAUCE structure to reset and initialize.
+DECLARE SUB SAUCE_Initialize (sauceData AS SAUCE)
+
+''' @brief Reads a SAUCE record and optional comments from a memory buffer.
+''' @param buffer Raw file contents.
+''' @param sauceData Output SAUCE structure; initialized to defaults if no record exists.
+DECLARE SUB SAUCE_Read (buffer AS STRING, sauceData AS SAUCE)
+
+''' @brief Attaches a SAUCE record (and optional comments) to a memory buffer.
+''' @param sauceData SAUCE structure to serialize; initialized if needed and its fileSize is updated.
+''' @param buffer Raw file contents; existing SAUCE metadata is replaced.
+DECLARE SUB SAUCE_Write (sauceData AS SAUCE, buffer AS STRING)
+
+''' @brief Returns the SAUCE record version field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The 16-bit SAUCE version field.
+DECLARE FUNCTION SAUCE_GetVersion (sauceData AS SAUCE) AS _UNSIGNED INTEGER
+
+''' @brief Returns the SAUCE title field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The fixed-width title string.
+DECLARE FUNCTION SAUCE_GetTitle (sauceData AS SAUCE) AS STRING
+
+''' @brief Sets the SAUCE title field.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param caption Title text (truncated or padded to 35 bytes).
+DECLARE SUB SAUCE_SetTitle (sauceData AS SAUCE, caption AS STRING)
+
+''' @brief Returns the SAUCE author field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The fixed-width author string.
+DECLARE FUNCTION SAUCE_GetAuthor (sauceData AS SAUCE) AS STRING
+
+''' @brief Sets the SAUCE author field.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param author Author text (truncated or padded to 20 bytes).
+DECLARE SUB SAUCE_SetAuthor (sauceData AS SAUCE, author AS STRING)
+
+''' @brief Returns the SAUCE group field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The fixed-width group string.
+DECLARE FUNCTION SAUCE_GetGroup (sauceData AS SAUCE) AS STRING
+
+''' @brief Sets the SAUCE group field.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param groupName Group text (truncated or padded to 20 bytes).
+DECLARE SUB SAUCE_SetGroup (sauceData AS SAUCE, groupName AS STRING)
+
+''' @brief Returns the SAUCE date field in CCYYMMDD format.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The 8-character CCYYMMDD date string.
+DECLARE FUNCTION SAUCE_GetDate (sauceData AS SAUCE) AS STRING
+
+''' @brief Sets the SAUCE date field in CCYYMMDD format.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param dateText Exactly 8 ASCII decimal digits in CCYYMMDD format.
+DECLARE SUB SAUCE_SetDate (sauceData AS SAUCE, dateText AS STRING)
+
+''' @brief Returns the original file size excluding SAUCE metadata.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The stored file size in bytes.
+DECLARE FUNCTION SAUCE_GetFileSize (sauceData AS SAUCE) AS _UNSIGNED LONG
+
+''' @brief Returns the SAUCE data type code.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return One of the SAUCE_DATATYPE_* values.
+DECLARE FUNCTION SAUCE_GetDataType (sauceData AS SAUCE) AS _UNSIGNED _BYTE
+
+''' @brief Sets the SAUCE data type code.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param dataType One of the SAUCE_DATATYPE_* values.
+DECLARE SUB SAUCE_SetDataType (sauceData AS SAUCE, dataType AS _UNSIGNED _BYTE)
+
+''' @brief Returns the SAUCE file type code.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return One of the SAUCE_FILETYPE_* values for the record's data type.
+DECLARE FUNCTION SAUCE_GetFileType (sauceData AS SAUCE) AS _UNSIGNED _BYTE
+
+''' @brief Sets the SAUCE file type code.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param fileType One of the SAUCE_FILETYPE_* values for the record's data type.
+DECLARE SUB SAUCE_SetFileType (sauceData AS SAUCE, fileType AS _UNSIGNED _BYTE)
+
+''' @brief Returns the SAUCE TInfo1 field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The 16-bit TInfo1 value.
+DECLARE FUNCTION SAUCE_GetTypeInfo1 (sauceData AS SAUCE) AS _UNSIGNED INTEGER
+
+''' @brief Sets the SAUCE TInfo1 field.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param typeInfo The 16-bit TInfo1 value.
+DECLARE SUB SAUCE_SetTypeInfo1 (sauceData AS SAUCE, typeInfo AS _UNSIGNED INTEGER)
+
+''' @brief Returns the SAUCE TInfo2 field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The 16-bit TInfo2 value.
+DECLARE FUNCTION SAUCE_GetTypeInfo2 (sauceData AS SAUCE) AS _UNSIGNED INTEGER
+
+''' @brief Sets the SAUCE TInfo2 field.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param typeInfo The 16-bit TInfo2 value.
+DECLARE SUB SAUCE_SetTypeInfo2 (sauceData AS SAUCE, typeInfo AS _UNSIGNED INTEGER)
+
+''' @brief Returns the SAUCE TInfo3 field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The 16-bit TInfo3 value.
+DECLARE FUNCTION SAUCE_GetTypeInfo3 (sauceData AS SAUCE) AS _UNSIGNED INTEGER
+
+''' @brief Sets the SAUCE TInfo3 field.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param typeInfo The 16-bit TInfo3 value.
+DECLARE SUB SAUCE_SetTypeInfo3 (sauceData AS SAUCE, typeInfo AS _UNSIGNED INTEGER)
+
+''' @brief Returns the SAUCE TInfo4 field.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The 16-bit TInfo4 value.
+DECLARE FUNCTION SAUCE_GetTypeInfo4 (sauceData AS SAUCE) AS _UNSIGNED INTEGER
+
+''' @brief Sets the SAUCE TInfo4 field.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param typeInfo The 16-bit TInfo4 value.
+DECLARE SUB SAUCE_SetTypeInfo4 (sauceData AS SAUCE, typeInfo AS _UNSIGNED INTEGER)
+
+''' @brief Returns the number of comment lines stored in the SAUCE record.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return Number of 64-byte comment lines (0 to 255).
+DECLARE FUNCTION SAUCE_GetCommentLines (sauceData AS SAUCE) AS _UNSIGNED _BYTE
+
+''' @brief Returns the SAUCE type flags byte.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The TFlags byte.
+DECLARE FUNCTION SAUCE_GetTypeFlags (sauceData AS SAUCE) AS _UNSIGNED _BYTE
+
+''' @brief Sets the SAUCE type flags byte.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param typeFlags The TFlags byte.
+DECLARE SUB SAUCE_SetTypeFlags (sauceData AS SAUCE, typeFlags AS _UNSIGNED _BYTE)
+
+''' @brief Returns the SAUCE TInfoS string as a BASIC string.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @return The null-trimmed TInfoS string.
+DECLARE FUNCTION SAUCE_GetTypeInfoString (sauceData AS SAUCE) AS STRING
+
+''' @brief Sets the null-terminated SAUCE TInfoS string.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param typeInfo Type info string (truncated to 21 bytes plus a NUL terminator).
+DECLARE SUB SAUCE_SetTypeInfoString (sauceData AS SAUCE, typeInfo AS STRING)
+
+''' @brief Returns a single 64-byte SAUCE comment line.
+''' @param sauceData SAUCE structure to query; initialized if needed.
+''' @param commentLine 1-based comment line index (1 to commentLines).
+''' @return The 64-byte comment line string.
+DECLARE FUNCTION SAUCE_GetComment (sauceData AS SAUCE, commentLine AS _UNSIGNED _BYTE) AS STRING
+
+''' @brief Sets a single 64-byte SAUCE comment line, growing storage as needed.
+''' @param sauceData SAUCE structure to modify; initialized if needed.
+''' @param commentLine 1-based comment line index (1 to 255).
+''' @param comment Comment text (truncated or padded to 64 bytes).
+DECLARE SUB SAUCE_SetComment (sauceData AS SAUCE, commentLine AS _UNSIGNED _BYTE, comment AS STRING)

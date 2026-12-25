@@ -22,7 +22,7 @@ FUNCTION Pathname_BuildFileList (rootDir AS STRING, extensions AS STRING, fileLi
     DIM rDir AS STRING: rDir = _IIF(LEN(rootDir) = 0, PATHNAME_DIR_CURRENT, rootDir)
     IF NOT _DIREXISTS(rDir) THEN EXIT FUNCTION
 
-    DIM __rootDir AS STRING: __rootDir = Pathname_AddDirectorySeparator(rDir)
+    DIM normalizedRootDir AS STRING: normalizedRootDir = Pathname_AddDirectorySeparator(rDir)
 
     ' Pre-normalize extensions: tokenize by '|' and ensure leading dot
     DIM hasFilter AS _BYTE
@@ -63,7 +63,7 @@ FUNCTION Pathname_BuildFileList (rootDir AS STRING, extensions AS STRING, fileLi
     DIM dirCapacity AS LONG: dirCapacity = 32
     REDIM dirStack(1 TO dirCapacity) AS STRING
     DIM dirStackCount AS LONG: dirStackCount = 1
-    dirStack(1) = __rootDir
+    dirStack(1) = normalizedRootDir
 
     ' Result array with exponential capacity doubling
     DIM fileCapacity AS LONG: fileCapacity = 64

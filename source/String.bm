@@ -117,7 +117,7 @@ END FUNCTION
 ''' @param s The C-style string to convert.
 ''' @return The converted BASIC string.
 FUNCTION String_ConvertToBStr (s AS STRING) AS STRING
-    DIM nulPos AS _UNSIGNED LONG: nulPos = INSTR(s, _CHR_NUL)
+    DIM nulPos AS LONG: nulPos = INSTR(s, _CHR_NUL)
     String_ConvertToBStr = _IIF(nulPos, LEFT$(s, nulPos - 1), s)
 END FUNCTION
 
