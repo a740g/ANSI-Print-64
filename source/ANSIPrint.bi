@@ -12,8 +12,6 @@
 
 $INCLUDEONCE
 
-'$INCLUDE:'Core/Common.bi'
-'$INCLUDE:'Core/Types.bi'
 '$INCLUDE:'SAUCE.bi'
 
 ' ANSI constants
@@ -195,8 +193,8 @@ SUB ANSI_InitializeEmulator
     __ANSIEmu.posDEC.y = CSRLIN
     __ANSIEmu.posSCO = __ANSIEmu.posDEC
 
-    __ANSIEmu.lastChar = NULL
-    __ANSIEmu.lastCharX = NULL
+    __ANSIEmu.lastChar = 0
+    __ANSIEmu.lastCharX = 0
 
     __ANSIEmu.CPS = 0 ' disable any speed control
 

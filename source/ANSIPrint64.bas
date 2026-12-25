@@ -306,7 +306,7 @@ FUNCTION OnSelectedFiles%%
     DIM e AS _BYTE: e = EVENT_NONE
 
     ofdList = _OPENFILEDIALOG$(APP_NAME, , "*.ans|*.ANS|*.asc|*.ASC|*.diz|*.DIZ|*.nfo|*.NFO|*.txt|*.TXT", "ANSI Art Files", _TRUE)
-    IF LEN(ofdList) = NULL THEN EXIT FUNCTION
+    IF LEN(ofdList) = 0 THEN EXIT FUNCTION
 
     REDIM fileNames(0 TO 0) AS STRING
     DIM AS LONG i, j

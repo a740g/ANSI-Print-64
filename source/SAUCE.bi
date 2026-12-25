@@ -9,9 +9,6 @@ $INCLUDEONCE
 
 OPTION _EXPLICIT
 
-'$INCLUDE:'Core/Common.bi'
-'$INCLUDE:'Core/Types.bi'
-'$INCLUDE:'Core/PointerOps.bi'
 '$INCLUDE:'String.bi'
 '$INCLUDE:'Asc.bi'
 
@@ -197,11 +194,8 @@ END SUB
 
 ' Initializes a sauce record (everything is cleared to defaults)
 SUB SAUCE_Initialize (sauce AS SAUCEType)
-    ' Zero the underlying SAUCE record
-    SetMemoryByte _OFFSET(sauce.record), NULL, LEN(sauce.record)
-
-    ' Zap the comments
-    sauce.comments = _STR_EMPTY
+    ' Zero everything
+    DIM newSauce AS SAUCEType: sauce = newSauce
 
     ' Set the SAUCE ID
     sauce.record.id = __SAUCE_ID
@@ -213,13 +207,19 @@ END SUB
 
 
 ' Reads the SAUCE record from a memory loaded file
-' Is there is none, it will simply initialize the SAUCE record
+' If there is none, it will simply initialize the SAUCE record
 SUB SAUCE_Read (buffer AS STRING, sauce AS SAUCEType)
     DIM position AS _UNSIGNED LONG: position = __SAUCE_GetRecordPosition(buffer)
 
     IF position > 0 THEN
         ' Read in the SAUCE record first
-        CopyMemory _OFFSET(sauce.record), _OFFSET(buffer) + position - 1, LEN(sauce.record)
+        DIM sauceRecSrcPtr AS _MEM: sauceRecSrcPtr = _MEM(_OFFSET(buffer) + position - 1, LEN(sauce.record))
+        DIM sauceRecDstPtr AS _MEM: sauceRecDstPtr = _MEM(sauce.record)
+
+        _MEMCOPY sauceRecSrcPtr, sauceRecSrcPtr.OFFSET, LEN(sauce.record) TO sauceRecDstPtr, sauceRecDstPtr.OFFSET
+
+        _MEMFREE sauceRecDstPtr
+        _MEMFREE sauceRecSrcPtr
 
         ' Get the position a comment block
         position = __SAUCE_GetCommentBlockPosition(buffer, sauce.record)
@@ -259,7 +259,13 @@ SUB SAUCE_Write (sauce AS SAUCEType, buffer AS STRING)
 
     ' Now add the SAUCE record
     buffer = buffer + SPACE$(LEN(sauce.record))
-    CopyMemory _OFFSET(buffer) + LEN(buffer) - LEN(sauce.record), _OFFSET(sauce.record), LEN(sauce.record)
+    DIM sauceRecSrcPtr AS _MEM: sauceRecSrcPtr = _MEM(sauce.record)
+    DIM sauceRecDstPtr AS _MEM: sauceRecDstPtr = _MEM(_OFFSET(buffer) + LEN(buffer) - LEN(sauce.record), LEN(sauce.record))
+
+    _MEMCOPY sauceRecSrcPtr, sauceRecSrcPtr.OFFSET, LEN(sauce.record) TO sauceRecDstPtr, sauceRecDstPtr.OFFSET
+
+    _MEMFREE sauceRecDstPtr
+    _MEMFREE sauceRecSrcPtr
 END SUB
 
 
@@ -527,7 +533,7 @@ SUB SAUCE_SetTypeInfoString (sauce AS SAUCEType, typeInfo AS STRING)
     ' Initialze the sauce record if needed
     IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
 
-    sauce.record.tInfoS = LEFT$(typeInfo, LEN(sauce.record.tInfoS) - 1) + CHR$(NULL)
+    sauce.record.tInfoS = LEFT$(typeInfo, LEN(sauce.record.tInfoS) - 1) + _CHR_NUL
 END SUB
 
 
