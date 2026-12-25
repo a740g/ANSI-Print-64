@@ -3,18 +3,18 @@
 ' Copyright (c) 2026 Samuel Gomes
 '-----------------------------------------------------------------------------------------------------------------------
 
-'-----------------------------------------------------------------------------------------------------------------------
-' HEADER FILES
-'-----------------------------------------------------------------------------------------------------------------------
-$LET TOOLBOX64_STRICT = TRUE
-'$INCLUDE:'include/Core/String.bi'
-'$INCLUDE:'include/Math/Math.bi'
-'$INCLUDE:'include/Math/Vector2i.bi'
-'$INCLUDE:'include/FS/Pathname.bi'
-'$INCLUDE:'include/CLI/Args.bi'
-'$INCLUDE:'include/IO/InputManager.bi'
-'$INCLUDE:'include/Resource/Resource.bi'
-'$INCLUDE:'include/Graphics/ANSIPrint.bi'
+OPTION _EXPLICIT
+OPTION BASE 1
+'$STATIC
+
+'$INCLUDE:'Core/String.bi'
+'$INCLUDE:'Math/Math.bi'
+'$INCLUDE:'Math/Vector2i.bi'
+'$INCLUDE:'FS/Pathname.bi'
+'$INCLUDE:'CLI/Args.bi'
+'$INCLUDE:'IO/InputManager.bi'
+'$INCLUDE:'Resource/Resource.bi'
+'$INCLUDE:'Graphics/ANSIPrint.bi'
 '-----------------------------------------------------------------------------------------------------------------------
 
 '-----------------------------------------------------------------------------------------------------------------------
