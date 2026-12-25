@@ -66,6 +66,8 @@ DECLARE SUB ANSIPrint_SetIceColors (emu AS ANSIPrint, enabled AS _BYTE)
 DECLARE SUB ANSIPrint_SetMusicEnabled (emu AS ANSIPrint, enabled AS _BYTE)
 DECLARE SUB ANSIPrint_SetCursorVisible (emu AS ANSIPrint, isVisible AS _BYTE)
 DECLARE SUB ANSIPrint_SetCursorBlink (emu AS ANSIPrint, enabled AS _BYTE)
+DECLARE SUB ANSIPrint_SetAutoWrap (emu AS ANSIPrint, enabled AS _BYTE)
+DECLARE SUB ANSIPrint_SetCursorShape (emu AS ANSIPrint, shape AS _UNSIGNED _BYTE)
 DECLARE SUB ANSIPrint_SetScrollbackLimit (emu AS ANSIPrint, maxRows AS LONG)
 
 ' Non-blocking input feeding

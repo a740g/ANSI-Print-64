@@ -66,24 +66,35 @@ ANSIPrint64 [options] [file ...]
 
 | Option | Description |
 | --- | --- |
-| `-w`, `--width <n>` | Default text canvas width in characters (`>= 1`, default `80`) |
-| `-h`, `--height <n>` | Default text canvas height in characters (`>= 1`, default `25`) |
+| `-w`, `--width <n>` | Default text canvas width in characters (`1`–`999`, default `80`) |
+| `-h`, `--height <n>` | Default text canvas height in characters (`1`–`999`, default `25`) |
 | `-f`, `--fontheight <n>` | Default font height (`8`, `14`, or `16`, default `16`) |
 | `-s`, `--speed <n>` | Playback speed in raw bytes per second (`0`–`99999`, default `3600`; `0` = unlimited) |
-| `-n`, `--nomusic` | Disable ANSI Music playback |
+| `-n`, `--nomusic` | Disable ANSI Music and `BEL` audio |
+| `--nosauce` | Ignore SAUCE metadata overrides (force configured defaults) |
+| `--blink` | Default to 500 ms text blinking (iCE colors `OFF`) |
+| `--text` | Render in native `SCREEN 0` 16-color text mode |
+| `--scrollback <n>` | Maximum scrollback rows retained (`0` = unlimited) |
+| `--cursor <mode>` | Streaming cursor mode (`underline`, `block`, `bar`, or `hidden`) |
+| `--nowrap` | Disable default right-margin auto-wrap (`DECAWM`) |
+| `--nocursorblink` | Use a steady cursor while streaming |
 | `-?` | Show syntax help |
 
-### Keyboard & Window Controls
+### Keyboard & Mouse Controls
+
+All display, cursor, playback, and emulation options are configurable upfront in the classic DOS/BBS `80×25` main menu using either keyboard or mouse.
 
 | Context | Control | Action |
 | --- | --- | --- |
-| Welcome screen | `F1` | Open file dialog (`.ans`, `.asc`, `.diz`, `.nfo`, `.txt`) |
-| Welcome screen | `F` | Toggle font height (`8` / `16`) |
-| Welcome screen | `Up` / `Down` | Adjust default canvas height |
-| Welcome screen | `Left` / `Right` | Adjust default canvas width |
-| Welcome screen | `+` / `-` | Adjust playback speed by `10` B/s |
-| Welcome screen | `B` | Cycle BBS baud presets (Unlimited, `240`–`11520` B/s) |
-| Welcome screen | `M` | Toggle ANSI Music ON/OFF (shown in window title) |
+| Main menu | Arrows / `Tab` / `Shift+Tab` / Mouse | Navigate panels, settings, and buttons |
+| Main menu | `◄`/`►` / `Left`/`Right` / Mouse wheel | Step/cycle focused option (`Shift` steps numeric fields by `10`/`100`) |
+| Main menu | `0`–`9` / `Enter` / `Backspace` / Click value | Inline edit Width, Height, or Speed (`Enter` applies, `Esc` cancels) |
+| Main menu | `Space` / `Enter` / Click | Toggle `[ON]`/`[OFF]`, cycle enums, or activate buttons |
+| Main menu | `F1` / `O` / Click drop zone | Open file dialog (`.ans`, `.asc`, `.diz`, `.nfo`, `.txt`) |
+| Main menu | `B` | Cycle BBS baud presets (Unlimited, `240`–`11520` B/s) |
+| Main menu | `M` | Toggle ANSI Music ON/OFF |
+| Main menu | `R` | Reset all options to factory defaults |
+| Main menu | `H` / `?` | Show Help controls overlay |
 | Viewer | `Space` | Pause / resume streaming |
 | Viewer | `M` | Toggle ANSI Music ON/OFF live |
 | Viewer | `B` | Cycle BBS baud presets live |
@@ -95,7 +106,7 @@ ANSIPrint64 [options] [file ...]
 | Viewer | `Shift+Delete` | Permanently delete the current file (with confirmation) |
 | Any | Drag and drop | Open dropped files |
 | Any | `Alt+Enter` | Toggle fullscreen |
-| Any | `Esc` | Return / exit |
+| Any | `Esc` | Return / exit (or cancel edit / close Help overlay) |
 
 ## Library Usage
 

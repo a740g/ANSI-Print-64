@@ -1,5 +1,5 @@
 '-----------------------------------------------------------------------------------------------------------------------
-' QB64-PE ANSI emulator demo
+' QB64-PE ANSI and ANSImation viewer
 ' Copyright (c) 2026 Samuel Gomes
 '-----------------------------------------------------------------------------------------------------------------------
 
@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=4,0,0,0
-$VERSIONINFO:PRODUCTVERSION#=4,0,0,0
+$VERSIONINFO:FILEVERSION#=4,1,0,0
+$VERSIONINFO:PRODUCTVERSION#=4,1,0,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -34,6 +34,7 @@ $COLOR:32
 '$INCLUDE:'Time.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
+CONST __APP_VERSION_TEXT = "v4.1.0"
 CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
 CONST __APP_UI_HEIGHT_MAX& = 999&
@@ -47,10 +48,26 @@ CONST __APP_ANSI_CPS_DEFAULT& = 3600&
 CONST __APP_UI_CPS_MAX& = 99999&
 CONST __APP_ANSI_CPS_MIN& = 0&
 CONST __APP_ANSI_CPS_STEP& = 10&
+CONST __APP_ANSI_CPS_BIG_STEP& = 100&
 CONST __APP_UPDATES_PER_SECOND& = 60&
 CONST __APP_MAX_FRAME_MS~&& = 100~&&
+CONST __APP_EDIT_BLINK_MS~&& = 500~&&
 CONST __APP_BAUD_PRESET_COUNT& = 9&
+CONST __APP_FONT_PRESET_COUNT& = 3&
+CONST __APP_SCROLL_PRESET_COUNT& = 5&
 CONST __APP_CELL_WIDTH& = 8&
+CONST __APP_MENU_COLS& = 80&
+CONST __APP_MENU_ROWS& = 25&
+
+' Render targets
+CONST __APP_RENDER_GFX32~%% = 0~%%
+CONST __APP_RENDER_TEXT0~%% = 1~%%
+
+' Stream cursor options
+CONST __APP_CURSOR_UNDERLINE~%% = 0~%%
+CONST __APP_CURSOR_BLOCK~%% = 1~%%
+CONST __APP_CURSOR_BAR~%% = 2~%%
+CONST __APP_CURSOR_HIDDEN~%% = 3~%%
 
 ' Program events
 CONST __APP_EVENT_NONE%% = 0%%
@@ -60,23 +77,100 @@ CONST __APP_EVENT_LOAD%% = 3%%
 CONST __APP_EVENT_DROP%% = 4%%
 CONST __APP_EVENT_DRAW%% = 5%%
 
+' TUI focusable item IDs (1..6 left panel, 7..12 right panel, 13..16 buttons, 17 drop zone)
+CONST __APP_ITEM_WIDTH& = 1&
+CONST __APP_ITEM_HEIGHT& = 2&
+CONST __APP_ITEM_FONT& = 3&
+CONST __APP_ITEM_RENDER& = 4&
+CONST __APP_ITEM_CURSOR& = 5&
+CONST __APP_ITEM_CURBLINK& = 6&
+CONST __APP_ITEM_SPEED& = 7&
+CONST __APP_ITEM_MUSIC& = 8&
+CONST __APP_ITEM_SAUCE& = 9&
+CONST __APP_ITEM_ICE& = 10&
+CONST __APP_ITEM_SCROLLBACK& = 11&
+CONST __APP_ITEM_AUTOWRAP& = 12&
+CONST __APP_ITEM_BTN_OPEN& = 13&
+CONST __APP_ITEM_BTN_RESET& = 14&
+CONST __APP_ITEM_BTN_HELP& = 15&
+CONST __APP_ITEM_BTN_QUIT& = 16&
+CONST __APP_ITEM_DROPZONE& = 17&
+CONST __APP_ITEM_FOCUS_COUNT& = 16&
+
+' TUI hit-test parts
+CONST __APP_PART_NONE~%% = 0~%%
+CONST __APP_PART_LEFT~%% = 1~%%
+CONST __APP_PART_VALUE~%% = 2~%%
+CONST __APP_PART_RIGHT~%% = 3~%%
+CONST __APP_PART_ROW~%% = 4~%%
+
+' TUI layout geometry (1-based character cells in 80x25 menu)
+CONST __APP_LEFT_BOX_COL& = 3&
+CONST __APP_LEFT_BOX_W& = 37&
+CONST __APP_LEFT_LABEL_COL& = 5&
+CONST __APP_LEFT_CTRL_COL& = 22&
+CONST __APP_RIGHT_BOX_COL& = 42&
+CONST __APP_RIGHT_BOX_W& = 36&
+CONST __APP_RIGHT_LABEL_COL& = 44&
+CONST __APP_RIGHT_CTRL_COL& = 60&
+CONST __APP_PANEL_TOP_ROW& = 3&
+CONST __APP_PANEL_H& = 10&
+CONST __APP_FIRST_ITEM_ROW& = 5&
+CONST __APP_VALUE_W& = 11&
+CONST __APP_DROP_COL& = 3&
+CONST __APP_DROP_ROW& = 14&
+CONST __APP_DROP_W& = 75&
+CONST __APP_DROP_H& = 4&
+CONST __APP_BTN_ROW& = 19&
+CONST __APP_BTN_OPEN_COL& = 12&
+CONST __APP_BTN_OPEN_CAPTION = " Open File(s)... "
+CONST __APP_BTN_RESET_COL& = 35&
+CONST __APP_BTN_RESET_CAPTION = " Reset "
+CONST __APP_BTN_HELP_COL& = 48&
+CONST __APP_BTN_HELP_CAPTION = " Help "
+CONST __APP_BTN_QUIT_COL& = 60&
+CONST __APP_BTN_QUIT_CAPTION = " Quit "
+
+' Classic DOS/BBS 16-color VGA palette
+CONST __APP_COL_BLACK~& = _RGB32(0, 0, 0)
+CONST __APP_COL_BLUE~& = _RGB32(0, 0, 170)
+CONST __APP_COL_CYAN~& = _RGB32(0, 170, 170)
+CONST __APP_COL_RED~& = _RGB32(170, 0, 0)
+CONST __APP_COL_GRAY~& = _RGB32(170, 170, 170)
+CONST __APP_COL_DKGRAY~& = _RGB32(85, 85, 85)
+CONST __APP_COL_LTGREEN~& = _RGB32(85, 255, 85)
+CONST __APP_COL_LTCYAN~& = _RGB32(85, 255, 255)
+CONST __APP_COL_LTRED~& = _RGB32(255, 85, 85)
+CONST __APP_COL_YELLOW~& = _RGB32(255, 255, 85)
+CONST __APP_COL_WHITE~& = _RGB32(255, 255, 255)
+
 ' Key codes
+CONST __APP_KEY_BS& = 8&
+CONST __APP_KEY_TAB& = 9&
+CONST __APP_KEY_ENTER& = 13&
+CONST __APP_KEY_SPACE& = _ASC_SPACE
 CONST __APP_KEY_PLUS& = _ASC_PLUS
 CONST __APP_KEY_MINUS& = _ASC_MINUS
 CONST __APP_KEY_EQUAL& = _ASC_EQUAL
 CONST __APP_KEY_UNDERSCORE& = _ASC_UNDERSCORE
+CONST __APP_KEY_QUESTION& = _ASC_QUESTION
 CONST __APP_KEY_UPPER_B& = ASC_UPPER_B
 CONST __APP_KEY_LOWER_B& = ASC_LOWER_B
-CONST __APP_KEY_UPPER_F& = ASC_UPPER_F
-CONST __APP_KEY_LOWER_F& = ASC_LOWER_F
+CONST __APP_KEY_UPPER_H& = ASC_UPPER_H
+CONST __APP_KEY_LOWER_H& = ASC_LOWER_H
 CONST __APP_KEY_UPPER_M& = ASC_UPPER_M
 CONST __APP_KEY_LOWER_M& = ASC_LOWER_M
-CONST __APP_KEY_SPACE& = _ASC_SPACE
+CONST __APP_KEY_UPPER_O& = ASC_UPPER_O
+CONST __APP_KEY_LOWER_O& = ASC_LOWER_O
+CONST __APP_KEY_UPPER_R& = ASC_UPPER_R
+CONST __APP_KEY_LOWER_R& = ASC_LOWER_R
 CONST __APP_KEY_HOME& = 18176&
 CONST __APP_KEY_PGUP& = 18688&
 CONST __APP_KEY_END& = 20224&
 CONST __APP_KEY_PGDN& = 20736&
 CONST __APP_KEY_SHIFT_DELETE& = 21248&
+CONST __APP_KEY_RSHIFT& = 100303&
+CONST __APP_KEY_LSHIFT& = 100304&
 CONST __APP_KEY_RCTRL& = 100305&
 CONST __APP_KEY_LCTRL& = 100306&
 
@@ -89,11 +183,20 @@ TYPE __App_StateData
     canvasFontSize AS LONG
     ansiCps AS LONG
     musicEnabled AS _BYTE
+    useSauce AS _BYTE
+    iceColors AS _BYTE
+    autoWrap AS _BYTE
+    scrollbackLimit AS LONG
+    renderMode AS _UNSIGNED _BYTE
+    streamCursorMode AS _UNSIGNED _BYTE
+    cursorBlink AS _BYTE
     ansiEmu AS ANSIPrint
 END TYPE
 
 DIM __App_State AS __App_StateData
 DIM __App_BaudPresets(1 TO __APP_BAUD_PRESET_COUNT) AS LONG
+DIM __App_FontPresets(1 TO __APP_FONT_PRESET_COUNT) AS LONG
+DIM __App_ScrollPresets(1 TO __APP_SCROLL_PRESET_COUNT) AS LONG
 
 '-----------------------------------------------------------------------------------------------------------------------
 ' IMPLEMENTATION INCLUDES
@@ -120,12 +223,17 @@ __App_BaudPresets(7) = 3840
 __App_BaudPresets(8) = 5760
 __App_BaudPresets(9) = 11520
 
-__App_State.ansiCps = __APP_ANSI_CPS_DEFAULT
-__App_State.musicEnabled = _TRUE
-__App_State.canvasCols = __APP_CANVAS_WIDTH_DEFAULT
-__App_State.canvasRows = __APP_CANVAS_HEIGHT_DEFAULT
-__App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
-__App_SetupCanvas
+__App_FontPresets(1) = 8
+__App_FontPresets(2) = 14
+__App_FontPresets(3) = 16
+
+__App_ScrollPresets(1) = 0
+__App_ScrollPresets(2) = 500
+__App_ScrollPresets(3) = 1000
+__App_ScrollPresets(4) = 2000
+__App_ScrollPresets(5) = 5000
+
+__App_ResetDefaults
 _TITLE __App_FormatWelcomeTitle
 _ALLOWFULLSCREEN _SQUAREPIXELS , _SMOOTH
 _ACCEPTFILEDROP
@@ -150,7 +258,30 @@ DO
             nextEvent = __App_RunWelcomeScreen
     END SELECT
 LOOP
+
+IF __App_State.canvasImage < _INVALID_IMAGE THEN
+    SCREEN 0
+    _FREEIMAGE __App_State.canvasImage
+END IF
 SYSTEM
+
+''' @brief Restores all viewer and emulator options to their factory defaults.
+SUB __App_ResetDefaults ()
+    SHARED __App_State AS __App_StateData
+
+    __App_State.canvasCols = __APP_CANVAS_WIDTH_DEFAULT
+    __App_State.canvasRows = __APP_CANVAS_HEIGHT_DEFAULT
+    __App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
+    __App_State.ansiCps = __APP_ANSI_CPS_DEFAULT
+    __App_State.musicEnabled = _TRUE
+    __App_State.useSauce = _TRUE
+    __App_State.iceColors = _TRUE
+    __App_State.autoWrap = _TRUE
+    __App_State.scrollbackLimit = 0
+    __App_State.renderMode = __APP_RENDER_GFX32
+    __App_State.streamCursorMode = __APP_CURSOR_UNDERLINE
+    __App_State.cursorBlink = _TRUE
+END SUB
 
 ''' @brief Computes how many raw stream bytes to feed for a frame using fractional accumulation and clamping.
 ''' @param elapsedMs Milliseconds elapsed since the previous frame.
@@ -188,7 +319,7 @@ FUNCTION __App_NextBaudPreset (currentCps AS LONG) AS LONG
     __App_NextBaudPreset = __App_BaudPresets(1)
 END FUNCTION
 
-''' @brief Returns the music ON/OFF status text for window titles.
+''' @brief Returns the music ON/OFF status text.
 ''' @return "ON" when musicEnabled is _TRUE, otherwise "OFF".
 FUNCTION __App_MusicLabel () AS STRING
     SHARED __App_State AS __App_StateData
@@ -200,22 +331,51 @@ FUNCTION __App_MusicLabel () AS STRING
     END IF
 END FUNCTION
 
-''' @brief Formats the welcome screen window title including the ANSI Music toggle state.
-''' @return Window title string.
-FUNCTION __App_FormatWelcomeTitle () AS STRING
-    __App_FormatWelcomeTitle = __APP_NAME + " " + _OS$ + " [Music: " + __App_MusicLabel + " (M)]"
+''' @brief Returns the display name for a render mode value.
+''' @param mode One of the __APP_RENDER_* constants.
+''' @return Short display label.
+FUNCTION __App_RenderModeLabel (mode AS _UNSIGNED _BYTE) AS STRING
+    IF mode = __APP_RENDER_TEXT0 THEN
+        __App_RenderModeLabel = "SCREEN 0"
+    ELSE
+        __App_RenderModeLabel = "32bpp GFX"
+    END IF
 END FUNCTION
 
-''' @brief Formats the viewer window title including playback, music, speed, OSC title, and viewport slice.
+''' @brief Returns the display name for a stream cursor option.
+''' @param mode One of the __APP_CURSOR_* constants.
+''' @return Short display label.
+FUNCTION __App_CursorModeLabel (mode AS _UNSIGNED _BYTE) AS STRING
+    SELECT CASE mode
+        CASE __APP_CURSOR_BLOCK
+            __App_CursorModeLabel = "Block"
+        CASE __APP_CURSOR_BAR
+            __App_CursorModeLabel = "Bar"
+        CASE __APP_CURSOR_HIDDEN
+            __App_CursorModeLabel = "Hidden"
+        CASE ELSE
+            __App_CursorModeLabel = "Underline"
+    END SELECT
+END FUNCTION
+
+''' @brief Formats the main menu window title.
+''' @return Window title string.
+FUNCTION __App_FormatWelcomeTitle () AS STRING
+    __App_FormatWelcomeTitle = __APP_NAME + " " + __APP_VERSION_TEXT + " - " + _OS$
+END FUNCTION
+
+''' @brief Formats the viewer window title including playback, music, mode, speed, OSC title, and viewport slice.
 ''' @param fileName Base file name being viewed.
 ''' @param oscTitle Optional title set by OSC 0/2.
+''' @param artCols Effective art width in columns.
+''' @param artRows Effective art height in rows.
 ''' @param isDone _TRUE once EOF has been reached.
 ''' @param isPaused _TRUE while streaming is paused.
 ''' @param viewLeftCol 1-based leftmost visible column.
 ''' @param viewTopRow 1-based topmost visible row (<= 0 when scrolled into scrollback).
 ''' @param scrollCount Number of rows currently in scrollback history.
 ''' @return Formatted window title string.
-FUNCTION __App_FormatViewerTitle (fileName AS STRING, oscTitle AS STRING, isDone AS _BYTE, isPaused AS _BYTE, viewLeftCol AS LONG, viewTopRow AS LONG, scrollCount AS LONG) AS STRING
+FUNCTION __App_FormatViewerTitle (fileName AS STRING, oscTitle AS STRING, artCols AS LONG, artRows AS LONG, isDone AS _BYTE, isPaused AS _BYTE, viewLeftCol AS LONG, viewTopRow AS LONG, scrollCount AS LONG) AS STRING
     SHARED __App_State AS __App_StateData
 
     DIM label AS STRING: label = fileName
@@ -237,22 +397,29 @@ FUNCTION __App_FormatViewerTitle (fileName AS STRING, oscTitle AS STRING, isDone
         stateText = speedText
     END IF
 
-    DIM title AS STRING: title = __APP_NAME + " - [" + stateText + " | Music: " + __App_MusicLabel + "] - " + label
+    DIM modeTag AS STRING
+    IF __App_State.renderMode = __APP_RENDER_TEXT0 THEN modeTag = " | TEXT0"
+
+    DIM title AS STRING
+    title = __APP_NAME + " - [" + stateText + " | Music: " + __App_MusicLabel + modeTag + "] - " + label
 
     DIM isOversized AS _BYTE
-    isOversized = (__App_State.canvasCols > __App_State.viewCols _ORELSE __App_State.canvasRows > __App_State.viewRows _ORELSE viewTopRow < 1 _ORELSE scrollCount > 0)
+    isOversized = (artCols > __App_State.viewCols _ORELSE artRows > __App_State.viewRows _ORELSE viewTopRow < 1 _ORELSE scrollCount > 0)
     IF isOversized THEN
         DIM viewRight AS LONG: viewRight = viewLeftCol + __App_State.viewCols - 1
         DIM viewBottom AS LONG: viewBottom = viewTopRow + __App_State.viewRows - 1
-        title = title + " [col " + _TOSTR$(viewLeftCol) + ".." + _TOSTR$(viewRight) + "/" + _TOSTR$(__App_State.canvasCols) + _
-            ", row " + _TOSTR$(viewTopRow) + ".." + _TOSTR$(viewBottom) + "/" + _TOSTR$(__App_State.canvasRows) + "]"
+        title = title + " [col " + _TOSTR$(viewLeftCol) + ".." + _TOSTR$(viewRight) + "/" + _TOSTR$(artCols) + _
+            ", row " + _TOSTR$(viewTopRow) + ".." + _TOSTR$(viewBottom) + "/" + _TOSTR$(artRows) + "]"
     END IF
 
     __App_FormatViewerTitle = title
 END FUNCTION
 
-''' @brief Recreates the display viewport image fitted safely within desktop dimensions.
-SUB __App_SetupCanvas ()
+''' @brief Recreates the viewer display image fitted safely within desktop dimensions.
+''' @param artCols Effective art width in columns.
+''' @param artRows Effective art height in rows.
+''' @param fontSize Effective font height in pixels (8, 14, or 16).
+SUB __App_SetupCanvas (artCols AS LONG, artRows AS LONG, fontSize AS LONG)
     SHARED __App_State AS __App_StateData
 
     IF __App_State.canvasImage < _INVALID_IMAGE THEN
@@ -261,10 +428,12 @@ SUB __App_SetupCanvas ()
         __App_State.canvasImage = 0
     END IF
 
-    IF __App_State.canvasCols < __APP_CANVAS_WIDTH_MIN THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MIN
-    IF __App_State.canvasRows < __APP_CANVAS_HEIGHT_MIN THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MIN
+    DIM effCols AS LONG: effCols = artCols
+    IF effCols < __APP_CANVAS_WIDTH_MIN THEN effCols = __APP_CANVAS_WIDTH_MIN
+    DIM effRows AS LONG: effRows = artRows
+    IF effRows < __APP_CANVAS_HEIGHT_MIN THEN effRows = __APP_CANVAS_HEIGHT_MIN
 
-    DIM cellH AS LONG: cellH = __App_State.canvasFontSize
+    DIM cellH AS LONG: cellH = fontSize
     IF cellH <> __APP_CANVAS_FONT_ALT _ANDALSO cellH <> __APP_CANVAS_FONT_EGA THEN cellH = __APP_CANVAS_FONT_DEFAULT
 
     DIM maxWinW AS LONG: maxWinW = (_DESKTOPWIDTH * 9) \ 10
@@ -272,123 +441,970 @@ SUB __App_SetupCanvas ()
     IF maxWinW < __APP_CELL_WIDTH THEN maxWinW = 1024
     IF maxWinH < cellH THEN maxWinH = 768
 
-    DIM vCols AS LONG: vCols = __App_State.canvasCols
+    DIM vCols AS LONG: vCols = effCols
     IF vCols * __APP_CELL_WIDTH > maxWinW THEN vCols = maxWinW \ __APP_CELL_WIDTH
     IF vCols < 1 THEN vCols = 1
 
-    DIM vRows AS LONG: vRows = __App_State.canvasRows
+    DIM vRows AS LONG: vRows = effRows
     IF vRows * cellH > maxWinH THEN vRows = maxWinH \ cellH
     IF vRows < 1 THEN vRows = 1
 
     DIM newCanvas AS LONG
-    newCanvas = _NEWIMAGE(vCols * __APP_CELL_WIDTH, vRows * cellH, 32)
+    IF __App_State.renderMode = __APP_RENDER_TEXT0 THEN
+        newCanvas = _NEWIMAGE(vCols, vRows, 0)
+    ELSE
+        newCanvas = _NEWIMAGE(vCols * __APP_CELL_WIDTH, vRows * cellH, 32)
+    END IF
+
     IF newCanvas >= _INVALID_IMAGE THEN
         _MESSAGEBOX __APP_NAME, "Failed to allocate viewport (" + _TOSTR$(vCols) + "x" + _TOSTR$(vRows) + ").", "error"
         vCols = __APP_CANVAS_WIDTH_DEFAULT
         vRows = __APP_CANVAS_HEIGHT_DEFAULT
         cellH = __APP_CANVAS_FONT_DEFAULT
+        __App_State.renderMode = __APP_RENDER_GFX32
         newCanvas = _NEWIMAGE(vCols * __APP_CELL_WIDTH, vRows * cellH, 32)
     END IF
 
     __App_State.viewCols = vCols
     __App_State.viewRows = vRows
-    __App_State.canvasFontSize = cellH
     __App_State.canvasImage = newCanvas
     SCREEN __App_State.canvasImage
     _FONT cellH
     LOCATE , , _FALSE
 END SUB
 
-''' @brief Displays the welcome screen and handles interactive configuration and launch actions.
+''' @brief Fills a character cell rectangle on the 32bpp 8x16 TUI canvas.
+''' @param startCol 1-based starting column.
+''' @param startRow 1-based starting row.
+''' @param rectW Width in columns.
+''' @param rectH Height in rows.
+''' @param fillByte CP437 byte value to draw.
+''' @param fgColor Foreground 32-bit RGB color.
+''' @param bgColor Background 32-bit RGB color.
+SUB __App_TuiFillRect (startCol AS LONG, startRow AS LONG, rectW AS LONG, rectH AS LONG, fillByte AS _UNSIGNED _BYTE, fgColor AS _UNSIGNED LONG, bgColor AS _UNSIGNED LONG)
+    IF rectW <= 0 _ORELSE rectH <= 0 THEN EXIT SUB
+    DIM px1 AS LONG: px1 = (startCol - 1) * __APP_CELL_WIDTH
+    DIM py1 AS LONG: py1 = (startRow - 1) * __APP_CANVAS_FONT_DEFAULT
+    DIM px2 AS LONG: px2 = px1 + rectW * __APP_CELL_WIDTH - 1
+    DIM py2 AS LONG: py2 = py1 + rectH * __APP_CANVAS_FONT_DEFAULT - 1
+    LINE (px1, py1)-(px2, py2), bgColor, BF
+
+    IF fillByte <> _ASC_SPACE THEN
+        DIM rowText AS STRING: rowText = STRING$(rectW, fillByte)
+        COLOR fgColor, bgColor
+        DIM r AS LONG
+        FOR r = 0 TO rectH - 1
+            _PRINTSTRING (px1, py1 + r * __APP_CANVAS_FONT_DEFAULT), rowText
+        NEXT r
+    END IF
+END SUB
+
+''' @brief Draws text at a 1-based character cell coordinate with solid background fill.
+''' @param startCol 1-based starting column.
+''' @param startRow 1-based starting row.
+''' @param text Text bytes to render (CP437).
+''' @param fgColor Foreground 32-bit RGB color.
+''' @param bgColor Background 32-bit RGB color.
+SUB __App_TuiText (startCol AS LONG, startRow AS LONG, text AS STRING, fgColor AS _UNSIGNED LONG, bgColor AS _UNSIGNED LONG)
+    DIM textLen AS LONG: textLen = LEN(text)
+    IF textLen = 0 THEN EXIT SUB
+    DIM px1 AS LONG: px1 = (startCol - 1) * __APP_CELL_WIDTH
+    DIM py1 AS LONG: py1 = (startRow - 1) * __APP_CANVAS_FONT_DEFAULT
+    LINE (px1, py1)-(px1 + textLen * __APP_CELL_WIDTH - 1, py1 + __APP_CANVAS_FONT_DEFAULT - 1), bgColor, BF
+    COLOR fgColor, bgColor
+    _PRINTSTRING (px1, py1), text
+END SUB
+
+''' @brief Draws a CP437 single- or double-line panel box with optional title and drop shadow.
+''' @param startCol 1-based left column.
+''' @param startRow 1-based top row.
+''' @param boxW Box width in columns.
+''' @param boxH Box height in rows.
+''' @param caption Optional title displayed on the top border.
+''' @param isDouble _TRUE for double-line borders, _FALSE for single-line borders.
+''' @param borderFg Border foreground color.
+''' @param fillBg Box fill and border background color.
+''' @param hasShadow _TRUE to draw a 1-cell black drop shadow on right and bottom edges.
+SUB __App_TuiBox (startCol AS LONG, startRow AS LONG, boxW AS LONG, boxH AS LONG, caption AS STRING, isDouble AS _BYTE, borderFg AS _UNSIGNED LONG, fillBg AS _UNSIGNED LONG, hasShadow AS _BYTE)
+    DIM tl AS _UNSIGNED _BYTE, tr AS _UNSIGNED _BYTE
+    DIM bl AS _UNSIGNED _BYTE, br AS _UNSIGNED _BYTE
+    DIM hz AS _UNSIGNED _BYTE, vt AS _UNSIGNED _BYTE
+
+    IF isDouble THEN
+        tl = 201: tr = 187: bl = 200: br = 188: hz = 205: vt = 186
+    ELSE
+        tl = 218: tr = 191: bl = 192: br = 217: hz = 196: vt = 179
+    END IF
+
+    IF hasShadow THEN
+        __App_TuiFillRect startCol + boxW, startRow + 1, 1, boxH, _ASC_SPACE, __APP_COL_BLACK, __APP_COL_BLACK
+        __App_TuiFillRect startCol + 1, startRow + boxH, boxW, 1, _ASC_SPACE, __APP_COL_BLACK, __APP_COL_BLACK
+    END IF
+
+    __App_TuiFillRect startCol, startRow, boxW, boxH, _ASC_SPACE, borderFg, fillBg
+
+    DIM topLine AS STRING: topLine = CHR$(tl) + STRING$(boxW - 2, hz) + CHR$(tr)
+    DIM botLine AS STRING: botLine = CHR$(bl) + STRING$(boxW - 2, hz) + CHR$(br)
+    __App_TuiText startCol, startRow, topLine, borderFg, fillBg
+    __App_TuiText startCol, startRow + boxH - 1, botLine, borderFg, fillBg
+
+    DIM r AS LONG
+    DIM vtStr AS STRING: vtStr = CHR$(vt)
+    FOR r = startRow + 1 TO startRow + boxH - 2
+        __App_TuiText startCol, r, vtStr, borderFg, fillBg
+        __App_TuiText startCol + boxW - 1, r, vtStr, borderFg, fillBg
+    NEXT r
+
+    IF LEN(caption) > 0 THEN
+        __App_TuiText startCol + 2, startRow, " " + caption + " ", __APP_COL_YELLOW, fillBg
+    END IF
+END SUB
+
+''' @brief Centers text inside a fixed-width string field.
+''' @param text Source text.
+''' @param fieldW Target width in characters.
+''' @return Centered padded string of length fieldW.
+FUNCTION __App_CenterText (text AS STRING, fieldW AS LONG) AS STRING
+    IF LEN(text) >= fieldW THEN
+        __App_CenterText = LEFT$(text, fieldW)
+    ELSE
+        DIM padTotal AS LONG: padTotal = fieldW - LEN(text)
+        DIM padLeft AS LONG: padLeft = padTotal \ 2
+        __App_CenterText = SPACE$(padLeft) + text + SPACE$(padTotal - padLeft)
+    END IF
+END FUNCTION
+
+''' @brief Draws a classic DOS/Borland push button with drop shadow.
+''' @param startCol 1-based left column.
+''' @param startRow 1-based button row.
+''' @param caption Button text including surrounding spaces.
+''' @param isFocused _TRUE when keyboard/mouse focus is on this button.
+SUB __App_TuiButton (startCol AS LONG, startRow AS LONG, caption AS STRING, isFocused AS _BYTE)
+    DIM btnLen AS LONG: btnLen = LEN(caption)
+    DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
+    IF isFocused THEN
+        fg = __APP_COL_YELLOW
+        bg = __APP_COL_CYAN
+    ELSE
+        fg = __APP_COL_BLACK
+        bg = __APP_COL_GRAY
+    END IF
+
+    __App_TuiText startCol, startRow, caption, fg, bg
+    __App_TuiText startCol + btnLen, startRow, CHR$(220), __APP_COL_BLACK, __APP_COL_BLUE
+    __App_TuiText startCol + 1, startRow + 1, STRING$(btnLen, 223), __APP_COL_BLACK, __APP_COL_BLUE
+END SUB
+
+''' @brief Formats the label shown inside a setting item's value cell.
+''' @param itemIdx Setting item ID (1..12).
+''' @param editBuf Current inline edit buffer.
+''' @param isEditing _TRUE while editing itemIdx inline.
+''' @param editCursorOn _TRUE on the visible phase of the inline edit cursor.
+''' @return Display string (padded/centered to __APP_VALUE_W when not editing).
+FUNCTION __App_TuiFormatValue (itemIdx AS LONG, editBuf AS STRING, isEditing AS _BYTE, editCursorOn AS _BYTE) AS STRING
+    SHARED __App_State AS __App_StateData
+
+    IF isEditing THEN
+        DIM editText AS STRING: editText = editBuf
+        IF editCursorOn THEN editText = editText + "_" ELSE editText = editText + " "
+        __App_TuiFormatValue = __App_CenterText(editText, __APP_VALUE_W)
+        EXIT FUNCTION
+    END IF
+
+    DIM rawVal AS STRING
+    SELECT CASE itemIdx
+        CASE __APP_ITEM_WIDTH
+            rawVal = _TOSTR$(__App_State.canvasCols)
+        CASE __APP_ITEM_HEIGHT
+            rawVal = _TOSTR$(__App_State.canvasRows)
+        CASE __APP_ITEM_FONT
+            rawVal = _TOSTR$(__App_State.canvasFontSize) + " px"
+        CASE __APP_ITEM_RENDER
+            rawVal = __App_RenderModeLabel(__App_State.renderMode)
+        CASE __APP_ITEM_CURSOR
+            rawVal = __App_CursorModeLabel(__App_State.streamCursorMode)
+        CASE __APP_ITEM_CURBLINK
+            IF __App_State.cursorBlink THEN rawVal = "[ON]" ELSE rawVal = "[OFF]"
+        CASE __APP_ITEM_SPEED
+            IF __App_State.ansiCps <= 0 THEN rawVal = "Unlimited" ELSE rawVal = _TOSTR$(__App_State.ansiCps)
+        CASE __APP_ITEM_MUSIC
+            IF __App_State.musicEnabled THEN rawVal = "[ON]" ELSE rawVal = "[OFF]"
+        CASE __APP_ITEM_SAUCE
+            IF __App_State.useSauce THEN rawVal = "[ON]" ELSE rawVal = "[OFF]"
+        CASE __APP_ITEM_ICE
+            IF __App_State.iceColors THEN rawVal = "[ON]" ELSE rawVal = "[OFF]"
+        CASE __APP_ITEM_SCROLLBACK
+            IF __App_State.scrollbackLimit <= 0 THEN rawVal = "Unlimited" ELSE rawVal = _TOSTR$(__App_State.scrollbackLimit)
+        CASE __APP_ITEM_AUTOWRAP
+            IF __App_State.autoWrap THEN rawVal = "[ON]" ELSE rawVal = "[OFF]"
+    END SELECT
+
+    __App_TuiFormatValue = __App_CenterText(rawVal, __APP_VALUE_W)
+END FUNCTION
+
+''' @brief Returns _TRUE if itemIdx represents a Boolean toggle option.
+''' @param itemIdx Menu item ID.
+''' @return _TRUE for toggle items, otherwise _FALSE.
+FUNCTION __App_TuiIsBoolItem (itemIdx AS LONG) AS _BYTE
+    SELECT CASE itemIdx
+        CASE __APP_ITEM_CURBLINK, __APP_ITEM_MUSIC, __APP_ITEM_SAUCE, __APP_ITEM_ICE, __APP_ITEM_AUTOWRAP
+            __App_TuiIsBoolItem = _TRUE
+    END SELECT
+END FUNCTION
+
+''' @brief Returns _TRUE if itemIdx supports direct inline numeric editing.
+''' @param itemIdx Menu item ID.
+''' @return _TRUE for Width, Height, and Speed.
+FUNCTION __App_TuiIsNumericItem (itemIdx AS LONG) AS _BYTE
+    SELECT CASE itemIdx
+        CASE __APP_ITEM_WIDTH, __APP_ITEM_HEIGHT, __APP_ITEM_SPEED
+            __App_TuiIsNumericItem = _TRUE
+    END SELECT
+END FUNCTION
+
+''' @brief Returns the maximum digit length allowed when editing a numeric item inline.
+''' @param itemIdx Numeric item ID.
+''' @return Max digits (3 for Width/Height, 5 for Speed).
+FUNCTION __App_TuiMaxDigits (itemIdx AS LONG) AS LONG
+    IF itemIdx = __APP_ITEM_SPEED THEN
+        __App_TuiMaxDigits = 5
+    ELSE
+        __App_TuiMaxDigits = 3
+    END IF
+END FUNCTION
+
+''' @brief Returns the context-sensitive hint line for the focused menu item.
+''' @param itemIdx Focus item ID (1..16).
+''' @param isEditing _TRUE while inline numeric editing is active.
+''' @return Hint text fit within 71 characters.
+FUNCTION __App_TuiHintForItem (itemIdx AS LONG, isEditing AS _BYTE) AS STRING
+    IF isEditing THEN
+        __App_TuiHintForItem = "Type digits, Backspace deletes, Enter applies, Esc cancels edit."
+        EXIT FUNCTION
+    END IF
+
+    SELECT CASE itemIdx
+        CASE __APP_ITEM_WIDTH
+            __App_TuiHintForItem = "Default grid width (1-999 cols). Shift+Left/Right steps by 10."
+        CASE __APP_ITEM_HEIGHT
+            __App_TuiHintForItem = "Default grid height (1-999 rows). Shift+Left/Right steps by 10."
+        CASE __APP_ITEM_FONT
+            __App_TuiHintForItem = "Default CP437 VGA/EGA font height (8, 14, or 16 px)."
+        CASE __APP_ITEM_RENDER
+            __App_TuiHintForItem = "32bpp GFX (RGB/256/attrs) or native SCREEN 0 (16-color text)."
+        CASE __APP_ITEM_CURSOR
+            __App_TuiHintForItem = "Cursor shown while streaming (automatically hidden at EOF)."
+        CASE __APP_ITEM_CURBLINK
+            __App_TuiHintForItem = "Enable 500 ms cursor blinking during streaming."
+        CASE __APP_ITEM_SPEED
+            __App_TuiHintForItem = "Raw bytes/sec (0=Unlimited). B cycles baud; Shift steps by 100."
+        CASE __APP_ITEM_MUSIC
+            __App_TuiHintForItem = "Play sanitized ANSI Music (ESC[M...SO, defaults to MB) and BEL."
+        CASE __APP_ITEM_SAUCE
+            __App_TuiHintForItem = "Use SAUCE metadata (size/font/iCE). OFF forces menu defaults."
+        CASE __APP_ITEM_ICE
+            __App_TuiHintForItem = "ON: SGR 5/6 selects bright bg. OFF: classic 500 ms text blink."
+        CASE __APP_ITEM_SCROLLBACK
+            __App_TuiHintForItem = "Max evicted rows kept for PgUp/Ctrl+Home (0 = Unlimited)."
+        CASE __APP_ITEM_AUTOWRAP
+            __App_TuiHintForItem = "Default DECAWM (?7) right-margin deferred wrapping state."
+        CASE __APP_ITEM_BTN_OPEN
+            __App_TuiHintForItem = "Open one or more .ANS/.ASC/.DIZ/.NFO/.TXT files (hotkey: F1 / O)."
+        CASE __APP_ITEM_BTN_RESET
+            __App_TuiHintForItem = "Restore all display and emulation settings to defaults (R)."
+        CASE __APP_ITEM_BTN_HELP
+            __App_TuiHintForItem = "Show all main menu and viewer keyboard controls (hotkey: H / ?)."
+        CASE __APP_ITEM_BTN_QUIT
+            __App_TuiHintForItem = "Exit ANSI Print 64 (hotkey: Esc)."
+        CASE ELSE
+            __App_TuiHintForItem = "Use arrows/Tab or mouse to configure options."
+    END SELECT
+END FUNCTION
+
+''' @brief Commits an inline numeric edit buffer to the matching option in __App_State.
+''' @param itemIdx Numeric item ID.
+''' @param editBuf Digit string typed by the user.
+SUB __App_TuiCommitEdit (itemIdx AS LONG, editBuf AS STRING)
+    SHARED __App_State AS __App_StateData
+
+    DIM parsedVal AS LONG: parsedVal = VAL(editBuf)
+    SELECT CASE itemIdx
+        CASE __APP_ITEM_WIDTH
+            __App_State.canvasCols = _CLAMP(parsedVal, __APP_CANVAS_WIDTH_MIN, __APP_UI_WIDTH_MAX)
+        CASE __APP_ITEM_HEIGHT
+            __App_State.canvasRows = _CLAMP(parsedVal, __APP_CANVAS_HEIGHT_MIN, __APP_UI_HEIGHT_MAX)
+        CASE __APP_ITEM_SPEED
+            __App_State.ansiCps = _CLAMP(parsedVal, __APP_ANSI_CPS_MIN, __APP_UI_CPS_MAX)
+    END SELECT
+END SUB
+
+''' @brief Cycles an index in 1..presetCount forward or backward with wrap-around.
+''' @param presets() Preset values array.
+''' @param presetCount Number of presets in the array.
+''' @param currentVal Current value to match.
+''' @param stepDir +1 to move forward, -1 to move backward.
+''' @return Next preset value.
+FUNCTION __App_CyclePreset (presets() AS LONG, presetCount AS LONG, currentVal AS LONG, stepDir AS LONG) AS LONG
+    DIM foundIdx AS LONG: foundIdx = 1
+    DIM i AS LONG
+    FOR i = 1 TO presetCount
+        IF presets(i) = currentVal THEN
+            foundIdx = i
+            EXIT FOR
+        END IF
+    NEXT i
+
+    IF stepDir >= 0 THEN
+        foundIdx = foundIdx + 1
+        IF foundIdx > presetCount THEN foundIdx = 1
+    ELSE
+        foundIdx = foundIdx - 1
+        IF foundIdx < 1 THEN foundIdx = presetCount
+    END IF
+
+    __App_CyclePreset = presets(foundIdx)
+END FUNCTION
+
+''' @brief Steps, cycles, or toggles a setting item.
+''' @param itemIdx Setting item ID (1..12).
+''' @param stepDir Direction (-1 previous/decrease, +1 next/increase).
+''' @param isBigStep _TRUE when Shift is held for larger numeric jumps.
+SUB __App_TuiStepItem (itemIdx AS LONG, stepDir AS LONG, isBigStep AS _BYTE)
+    SHARED __App_State AS __App_StateData
+    SHARED __App_FontPresets() AS LONG
+    SHARED __App_ScrollPresets() AS LONG
+
+    DIM delta AS LONG
+    SELECT CASE itemIdx
+        CASE __APP_ITEM_WIDTH
+            IF isBigStep THEN delta = 10 ELSE delta = 1
+            __App_State.canvasCols = _CLAMP(__App_State.canvasCols + delta * stepDir, __APP_CANVAS_WIDTH_MIN, __APP_UI_WIDTH_MAX)
+
+        CASE __APP_ITEM_HEIGHT
+            IF isBigStep THEN delta = 10 ELSE delta = 1
+            __App_State.canvasRows = _CLAMP(__App_State.canvasRows + delta * stepDir, __APP_CANVAS_HEIGHT_MIN, __APP_UI_HEIGHT_MAX)
+
+        CASE __APP_ITEM_FONT
+            __App_State.canvasFontSize = __App_CyclePreset(__App_FontPresets(), __APP_FONT_PRESET_COUNT, __App_State.canvasFontSize, stepDir)
+
+        CASE __APP_ITEM_RENDER
+            IF __App_State.renderMode = __APP_RENDER_GFX32 THEN
+                __App_State.renderMode = __APP_RENDER_TEXT0
+            ELSE
+                __App_State.renderMode = __APP_RENDER_GFX32
+            END IF
+
+        CASE __APP_ITEM_CURSOR
+            DIM cMode AS LONG: cMode = __App_State.streamCursorMode + stepDir
+            IF cMode < 0 THEN cMode = 3
+            IF cMode > 3 THEN cMode = 0
+            __App_State.streamCursorMode = cMode
+
+        CASE __APP_ITEM_CURBLINK
+            __App_State.cursorBlink = NOT __App_State.cursorBlink
+
+        CASE __APP_ITEM_SPEED
+            IF isBigStep THEN delta = __APP_ANSI_CPS_BIG_STEP ELSE delta = __APP_ANSI_CPS_STEP
+            __App_State.ansiCps = _CLAMP(__App_State.ansiCps + delta * stepDir, __APP_ANSI_CPS_MIN, __APP_UI_CPS_MAX)
+
+        CASE __APP_ITEM_MUSIC
+            __App_State.musicEnabled = NOT __App_State.musicEnabled
+
+        CASE __APP_ITEM_SAUCE
+            __App_State.useSauce = NOT __App_State.useSauce
+
+        CASE __APP_ITEM_ICE
+            __App_State.iceColors = NOT __App_State.iceColors
+
+        CASE __APP_ITEM_SCROLLBACK
+            __App_State.scrollbackLimit = __App_CyclePreset(__App_ScrollPresets(), __APP_SCROLL_PRESET_COUNT, __App_State.scrollbackLimit, stepDir)
+
+        CASE __APP_ITEM_AUTOWRAP
+            __App_State.autoWrap = NOT __App_State.autoWrap
+    END SELECT
+END SUB
+
+''' @brief Hit-tests a 1-based character cell coordinate against menu rows, steppers, drop zone, and buttons.
+''' @param mouseCol 1-based mouse column.
+''' @param mouseRow 1-based mouse row.
+''' @param outItem Matched item ID (0 if none).
+''' @param outPart Matched part (__APP_PART_*).
+SUB __App_TuiHitTest (mouseCol AS LONG, mouseRow AS LONG, outItem AS LONG, outPart AS _UNSIGNED _BYTE)
+    outItem = 0
+    outPart = __APP_PART_NONE
+
+    ' Left panel items (1..6)
+    IF mouseRow >= __APP_FIRST_ITEM_ROW _ANDALSO mouseRow <= __APP_FIRST_ITEM_ROW + 5 THEN
+        IF mouseCol >= __APP_LEFT_BOX_COL + 1 _ANDALSO mouseCol <= __APP_LEFT_BOX_COL + __APP_LEFT_BOX_W - 2 THEN
+            outItem = mouseRow - __APP_FIRST_ITEM_ROW + 1
+            IF mouseCol >= __APP_LEFT_CTRL_COL - 1 _ANDALSO mouseCol <= __APP_LEFT_CTRL_COL + 1 THEN
+                outPart = __APP_PART_LEFT
+            ELSEIF mouseCol >= __APP_LEFT_CTRL_COL + 2 _ANDALSO mouseCol <= __APP_LEFT_CTRL_COL + 2 + __APP_VALUE_W - 1 THEN
+                outPart = __APP_PART_VALUE
+            ELSEIF mouseCol >= __APP_LEFT_CTRL_COL + 3 + __APP_VALUE_W _ANDALSO mouseCol <= __APP_LEFT_CTRL_COL + 5 + __APP_VALUE_W THEN
+                outPart = __APP_PART_RIGHT
+            ELSE
+                outPart = __APP_PART_ROW
+            END IF
+            EXIT SUB
+        END IF
+
+        ' Right panel items (7..12)
+        IF mouseCol >= __APP_RIGHT_BOX_COL + 1 _ANDALSO mouseCol <= __APP_RIGHT_BOX_COL + __APP_RIGHT_BOX_W - 2 THEN
+            outItem = mouseRow - __APP_FIRST_ITEM_ROW + 7
+            IF mouseCol >= __APP_RIGHT_CTRL_COL - 1 _ANDALSO mouseCol <= __APP_RIGHT_CTRL_COL + 1 THEN
+                outPart = __APP_PART_LEFT
+            ELSEIF mouseCol >= __APP_RIGHT_CTRL_COL + 2 _ANDALSO mouseCol <= __APP_RIGHT_CTRL_COL + 2 + __APP_VALUE_W - 1 THEN
+                outPart = __APP_PART_VALUE
+            ELSEIF mouseCol >= __APP_RIGHT_CTRL_COL + 3 + __APP_VALUE_W _ANDALSO mouseCol <= __APP_RIGHT_CTRL_COL + 5 + __APP_VALUE_W THEN
+                outPart = __APP_PART_RIGHT
+            ELSE
+                outPart = __APP_PART_ROW
+            END IF
+            EXIT SUB
+        END IF
+    END IF
+
+    ' Action buttons (13..16)
+    IF mouseRow = __APP_BTN_ROW THEN
+        IF mouseCol >= __APP_BTN_OPEN_COL _ANDALSO mouseCol < __APP_BTN_OPEN_COL + LEN(__APP_BTN_OPEN_CAPTION) THEN
+            outItem = __APP_ITEM_BTN_OPEN: outPart = __APP_PART_VALUE
+        ELSEIF mouseCol >= __APP_BTN_RESET_COL _ANDALSO mouseCol < __APP_BTN_RESET_COL + LEN(__APP_BTN_RESET_CAPTION) THEN
+            outItem = __APP_ITEM_BTN_RESET: outPart = __APP_PART_VALUE
+        ELSEIF mouseCol >= __APP_BTN_HELP_COL _ANDALSO mouseCol < __APP_BTN_HELP_COL + LEN(__APP_BTN_HELP_CAPTION) THEN
+            outItem = __APP_ITEM_BTN_HELP: outPart = __APP_PART_VALUE
+        ELSEIF mouseCol >= __APP_BTN_QUIT_COL _ANDALSO mouseCol < __APP_BTN_QUIT_COL + LEN(__APP_BTN_QUIT_CAPTION) THEN
+            outItem = __APP_ITEM_BTN_QUIT: outPart = __APP_PART_VALUE
+        END IF
+        EXIT SUB
+    END IF
+
+    ' Drop zone (clickable shortcut for Open File(s))
+    IF mouseRow >= __APP_DROP_ROW _ANDALSO mouseRow <= __APP_DROP_ROW + __APP_DROP_H - 1 THEN
+        IF mouseCol >= __APP_DROP_COL _ANDALSO mouseCol <= __APP_DROP_COL + __APP_DROP_W - 1 THEN
+            outItem = __APP_ITEM_DROPZONE: outPart = __APP_PART_VALUE
+        END IF
+    END IF
+END SUB
+
+''' @brief Draws a single setting row with label, stepper arrows, and styled value cell.
+''' @param itemIdx Setting item ID (1..12).
+''' @param label Text label.
+''' @param labelCol 1-based column for the label.
+''' @param ctrlCol 1-based column for the left stepper arrow.
+''' @param rowIdx 1-based row on the menu screen.
+''' @param rowW Total highlight bar width spanning label and control.
+''' @param isFocused _TRUE when focused.
+''' @param isEditing _TRUE when editing inline.
+''' @param editBuf Current inline edit digits.
+''' @param editCursorOn _TRUE when the edit cursor is visible.
+SUB __App_TuiDrawSettingRow (itemIdx AS LONG, label AS STRING, labelCol AS LONG, ctrlCol AS LONG, rowIdx AS LONG, rowW AS LONG, isFocused AS _BYTE, isEditing AS _BYTE, editBuf AS STRING, editCursorOn AS _BYTE)
+    DIM rowBg AS _UNSIGNED LONG, labelFg AS _UNSIGNED LONG, arrowFg AS _UNSIGNED LONG
+    IF isFocused THEN
+        rowBg = __APP_COL_CYAN
+        labelFg = __APP_COL_YELLOW
+        arrowFg = __APP_COL_YELLOW
+    ELSE
+        rowBg = __APP_COL_BLUE
+        labelFg = __APP_COL_GRAY
+        arrowFg = __APP_COL_LTCYAN
+    END IF
+
+    __App_TuiFillRect labelCol - 1, rowIdx, rowW, 1, _ASC_SPACE, labelFg, rowBg
+    __App_TuiText labelCol, rowIdx, label, labelFg, rowBg
+    __App_TuiText ctrlCol, rowIdx, CHR$(17), arrowFg, rowBg
+
+    DIM valText AS STRING: valText = __App_TuiFormatValue(itemIdx, editBuf, isEditing, editCursorOn)
+    DIM valFg AS _UNSIGNED LONG, valBg AS _UNSIGNED LONG
+
+    IF isEditing THEN
+        valFg = __APP_COL_LTCYAN
+        valBg = __APP_COL_BLACK
+    ELSE
+        valBg = rowBg
+        IF __App_TuiIsBoolItem(itemIdx) THEN
+            IF INSTR(valText, "ON") > 0 THEN
+                valFg = __APP_COL_LTGREEN
+            ELSE
+                valFg = __APP_COL_LTRED
+            END IF
+        ELSE
+            valFg = __APP_COL_WHITE
+        END IF
+    END IF
+
+    __App_TuiText ctrlCol + 2, rowIdx, valText, valFg, valBg
+    __App_TuiText ctrlCol + 2 + __APP_VALUE_W + 1, rowIdx, CHR$(16), arrowFg, rowBg
+END SUB
+
+''' @brief Draws the centered modal help overlay listing menu and viewer controls.
+SUB __App_TuiDrawHelpModal ()
+    __App_TuiBox 9, 4, 62, 18, "Keyboard & Mouse Controls", _TRUE, __APP_COL_LTCYAN, __APP_COL_BLUE, _TRUE
+
+    __App_TuiText 11, 6, "MAIN MENU", __APP_COL_YELLOW, __APP_COL_BLUE
+    __App_TuiText 11, 7, "  Arrows / Tab / Mouse    Navigate & click controls", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 8, "  Left/Right / Wheel      Step/cycle (Shift: x10/x100)", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 9, "  0-9 / Enter / BkSp      Edit Width, Height, or Speed", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 10, "  F1 / O   Open files     B  Baud preset    M  Music", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 11, "  R        Reset defaults H/? Help          Esc Quit", __APP_COL_WHITE, __APP_COL_BLUE
+
+    __App_TuiText 11, 13, "VIEWER", __APP_COL_YELLOW, __APP_COL_BLUE
+    __App_TuiText 11, 14, "  Space    Pause/resume   B  Baud preset    M  Music", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 15, "  + / -    Speed +/-10    Alt+Enter         Fullscreen", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 16, "  Arrows / PgUp / PgDn    Pan viewport & scrollback", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 17, "  Home / Ctrl+Home / End  Top / Oldest / Follow bottom", __APP_COL_WHITE, __APP_COL_BLUE
+    __App_TuiText 11, 18, "  Shift+Del Delete file   Esc Return to main menu", __APP_COL_WHITE, __APP_COL_BLUE
+
+    __App_TuiText 24, 20, "Press any key or click to close", __APP_COL_LTCYAN, __APP_COL_BLUE
+END SUB
+
+''' @brief Draws the highlighted bottom key-shortcut bar.
+SUB __App_TuiDrawStatusBar ()
+    __App_TuiFillRect 1, __APP_MENU_ROWS, __APP_MENU_COLS, 1, _ASC_SPACE, __APP_COL_BLACK, __APP_COL_GRAY
+
+    DIM col AS LONG: col = 2
+    __App_TuiText col, __APP_MENU_ROWS, "F1", __APP_COL_RED, __APP_COL_GRAY: col = col + 2
+    __App_TuiText col, __APP_MENU_ROWS, " Open  ", __APP_COL_BLACK, __APP_COL_GRAY: col = col + 7
+    __App_TuiText col, __APP_MENU_ROWS, "Tab", __APP_COL_RED, __APP_COL_GRAY: col = col + 3
+    __App_TuiText col, __APP_MENU_ROWS, " Next  ", __APP_COL_BLACK, __APP_COL_GRAY: col = col + 7
+    __App_TuiText col, __APP_MENU_ROWS, CHR$(17) + "/" + CHR$(16), __APP_COL_RED, __APP_COL_GRAY: col = col + 3
+    __App_TuiText col, __APP_MENU_ROWS, " Adjust  ", __APP_COL_BLACK, __APP_COL_GRAY: col = col + 9
+    __App_TuiText col, __APP_MENU_ROWS, "Enter", __APP_COL_RED, __APP_COL_GRAY: col = col + 5
+    __App_TuiText col, __APP_MENU_ROWS, " Edit  ", __APP_COL_BLACK, __APP_COL_GRAY: col = col + 7
+    __App_TuiText col, __APP_MENU_ROWS, "B", __APP_COL_RED, __APP_COL_GRAY: col = col + 1
+    __App_TuiText col, __APP_MENU_ROWS, " Baud  ", __APP_COL_BLACK, __APP_COL_GRAY: col = col + 7
+    __App_TuiText col, __APP_MENU_ROWS, "M", __APP_COL_RED, __APP_COL_GRAY: col = col + 1
+    __App_TuiText col, __APP_MENU_ROWS, " Music  ", __APP_COL_BLACK, __APP_COL_GRAY: col = col + 8
+    __App_TuiText col, __APP_MENU_ROWS, "H", __APP_COL_RED, __APP_COL_GRAY: col = col + 1
+    __App_TuiText col, __APP_MENU_ROWS, " Help  ", __APP_COL_BLACK, __APP_COL_GRAY: col = col + 7
+    __App_TuiText col, __APP_MENU_ROWS, "Esc", __APP_COL_RED, __APP_COL_GRAY: col = col + 3
+    __App_TuiText col, __APP_MENU_ROWS, " Quit", __APP_COL_BLACK, __APP_COL_GRAY
+END SUB
+
+''' @brief Renders the entire 80x25 classic DOS/BBS main menu screen.
+''' @param focusItem Currently focused item ID (1..16).
+''' @param isEditing _TRUE while inline numeric editing is active.
+''' @param editBuf Current inline edit digits.
+''' @param editCursorOn _TRUE on visible edit cursor phase.
+''' @param showHelp _TRUE to draw the help modal overlay.
+SUB __App_TuiRenderMenu (focusItem AS LONG, isEditing AS _BYTE, editBuf AS STRING, editCursorOn AS _BYTE, showHelp AS _BYTE)
+    SHARED __App_State AS __App_StateData
+
+    ' Desktop fill
+    __App_TuiFillRect 1, 1, __APP_MENU_COLS, __APP_MENU_ROWS, _ASC_SPACE, __APP_COL_GRAY, __APP_COL_BLUE
+
+    ' Top title bar
+    __App_TuiFillRect 1, 1, __APP_MENU_COLS, 1, _ASC_SPACE, __APP_COL_BLACK, __APP_COL_GRAY
+    __App_TuiText 2, 1, __APP_NAME + "  " + __APP_VERSION_TEXT, __APP_COL_BLACK, __APP_COL_GRAY
+    __App_TuiText 56, 1, "ANSI & ANSImation Viewer", __APP_COL_BLUE, __APP_COL_GRAY
+
+    ' Left and right option panels
+    __App_TuiBox __APP_LEFT_BOX_COL, __APP_PANEL_TOP_ROW, __APP_LEFT_BOX_W, __APP_PANEL_H, "Display & Cursor", _TRUE, __APP_COL_LTCYAN, __APP_COL_BLUE, _TRUE
+    __App_TuiBox __APP_RIGHT_BOX_COL, __APP_PANEL_TOP_ROW, __APP_RIGHT_BOX_W, __APP_PANEL_H, "Playback & Emulation", _TRUE, __APP_COL_LTCYAN, __APP_COL_BLUE, _TRUE
+
+    ' Left panel rows (1..6)
+    __App_TuiDrawSettingRow __APP_ITEM_WIDTH, "Canvas Width", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 5, 35, focusItem = __APP_ITEM_WIDTH, isEditing _ANDALSO focusItem = __APP_ITEM_WIDTH, editBuf, editCursorOn
+    __App_TuiDrawSettingRow __APP_ITEM_HEIGHT, "Canvas Height", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 6, 35, focusItem = __APP_ITEM_HEIGHT, isEditing _ANDALSO focusItem = __APP_ITEM_HEIGHT, editBuf, editCursorOn
+    __App_TuiDrawSettingRow __APP_ITEM_FONT, "Font Height", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 7, 35, focusItem = __APP_ITEM_FONT, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_RENDER, "Render Mode", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 8, 35, focusItem = __APP_ITEM_RENDER, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_CURSOR, "Stream Cursor", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 9, 35, focusItem = __APP_ITEM_CURSOR, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_CURBLINK, "Cursor Blink", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 10, 35, focusItem = __APP_ITEM_CURBLINK, _FALSE, editBuf, _FALSE
+
+    ' Right panel rows (7..12)
+    __App_TuiDrawSettingRow __APP_ITEM_SPEED, "Speed (B/s)", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 5, 34, focusItem = __APP_ITEM_SPEED, isEditing _ANDALSO focusItem = __APP_ITEM_SPEED, editBuf, editCursorOn
+    __App_TuiDrawSettingRow __APP_ITEM_MUSIC, "ANSI Music", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 6, 34, focusItem = __APP_ITEM_MUSIC, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_SAUCE, "Use SAUCE", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 7, 34, focusItem = __APP_ITEM_SAUCE, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_ICE, "iCE Colors", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 8, 34, focusItem = __APP_ITEM_ICE, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_SCROLLBACK, "Scrollback", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 9, 34, focusItem = __APP_ITEM_SCROLLBACK, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_AUTOWRAP, "Auto-Wrap", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 10, 34, focusItem = __APP_ITEM_AUTOWRAP, _FALSE, editBuf, _FALSE
+
+    ' Files & active profile box
+    __App_TuiBox __APP_DROP_COL, __APP_DROP_ROW, __APP_DROP_W, __APP_DROP_H, "Files & Active Profile", _TRUE, __APP_COL_LTCYAN, __APP_COL_BLUE, _TRUE
+    __App_TuiText 5, 15, "Drag & drop .ANS/.ASC/.DIZ/.NFO/.TXT files here, or click Open below.", __APP_COL_WHITE, __APP_COL_BLUE
+
+    DIM spdLabel AS STRING
+    IF __App_State.ansiCps <= 0 THEN spdLabel = "MAX" ELSE spdLabel = _TOSTR$(__App_State.ansiCps) + " B/s"
+    DIM modeShort AS STRING
+    IF __App_State.renderMode = __APP_RENDER_TEXT0 THEN modeShort = "TEXT0" ELSE modeShort = "32bpp"
+    DIM sauceLabel AS STRING: IF __App_State.useSauce THEN sauceLabel = "ON" ELSE sauceLabel = "OFF"
+    DIM iceLabel AS STRING: IF __App_State.iceColors THEN iceLabel = "ON" ELSE iceLabel = "OFF"
+    DIM summary AS STRING
+    summary = _TOSTR$(__App_State.canvasCols) + "x" + _TOSTR$(__App_State.canvasRows) + " " + _
+        _TOSTR$(__App_State.canvasFontSize) + "px " + modeShort + _
+        " | " + spdLabel + " | Music:" + __App_MusicLabel + " | SAUCE:" + sauceLabel + " | iCE:" + iceLabel
+    __App_TuiText 5, 16, LEFT$(summary, 71), __APP_COL_YELLOW, __APP_COL_BLUE
+
+    ' Action buttons
+    __App_TuiButton __APP_BTN_OPEN_COL, __APP_BTN_ROW, __APP_BTN_OPEN_CAPTION, focusItem = __APP_ITEM_BTN_OPEN
+    __App_TuiButton __APP_BTN_RESET_COL, __APP_BTN_ROW, __APP_BTN_RESET_CAPTION, focusItem = __APP_ITEM_BTN_RESET
+    __App_TuiButton __APP_BTN_HELP_COL, __APP_BTN_ROW, __APP_BTN_HELP_CAPTION, focusItem = __APP_ITEM_BTN_HELP
+    __App_TuiButton __APP_BTN_QUIT_COL, __APP_BTN_ROW, __APP_BTN_QUIT_CAPTION, focusItem = __APP_ITEM_BTN_QUIT
+
+    ' Context hint box
+    __App_TuiBox 3, 21, 75, 3, "Hint", _FALSE, __APP_COL_GRAY, __APP_COL_BLUE, _FALSE
+    __App_TuiText 5, 22, LEFT$(__App_TuiHintForItem(focusItem, isEditing), 71), __APP_COL_WHITE, __APP_COL_BLUE
+
+    ' Status bar
+    __App_TuiDrawStatusBar
+
+    IF showHelp THEN __App_TuiDrawHelpModal
+END SUB
+
+''' @brief Displays the interactive 80x25 classic DOS/BBS main menu and returns the chosen action.
 ''' @return The next application event code (__APP_EVENT_*).
 FUNCTION __App_RunWelcomeScreen () AS _BYTE
     SHARED __App_State AS __App_StateData
 
-    CONST __APP_WELCOME_ART_SIZE& = 3547&
-    CONST __APP_WELCOME_ART_DATA = _
-        "eNqsVkWiGzEMvUdRq3IbmklhNp8c5nym6ao732BOWvJVKjmKfqL6O6iAMY8y9PSmbOHpTSWrpfb305ta" + _
-        "zf7eZ3n4Of6v2YjHVZtTP/efHAv4QzNUSy0vBAtl1xlcUzFTCW4BCrjFT4mQCiQqCPnWc7/J31KDq7gA" + _
-        "vDCTA6zLD2NUwpR7GrhFOvoJtgXhvsXJ18hMjZ+lPr/8j2j6u+/44eNUwjSHJ2/YJwakwukSoc7BxVVB" + _
-        "hH55YekN/SxMRRy4F9DHbU5uiCQv4YeQiJNI/AA/aJZaLAyb98gSTYZJ0qyWZEnFbn5cZQiRMEQlSxK7" + _
-        "xv5woLH6HwoiRbhxFgXtd5Sz5LMVoUnZ/tKFCItbyr67NbuiVZTxYiEsYlN2TZxmyXyV/yFWgkt2NpfS" + _
-        "HMNb8Edlo4INTsryJ6r5+mfbP+udtj9OTc8cn0Kj3TPTBXDtYT35WjtnxjrXL+1U5IiauBQlRHSIFA3P" + _
-        "80tJysXKTI/jSQ7M5SmUYHzWPhVYwQyRiR1xE/Xyy4+1g93iZCgcR9kD5BQJzAJRpQ9E2tkofsTDawwH" + _
-        "p9Ay7WZrITzenNg3lfpbFqBNaBsxFztE6M+lSJhrS3APB6TjA1LiBAk0GOLZCEpwMrwYwOFkMryIB3p8" + _
-        "ODg/nEqkBP8QZzWlPLV6OSAdSXVxHwEj+rDYIVsRF5AV1xVSxv90MNSeadBZO6GYNsj1on1y2grH6nWz" + _
-        "KW1EO4l78eUCQe9w6IogJcZtcFt0S5pElL6yStYc9fviYzzbiRmcmAlMR8achK4C9TStLRy4LJ/1u80f" + _
-        "LLQRsRIvplXEm7BrEU4J0cVETpNFOFNkpWdFx3FV/o2qfRWk9qmUs7+vX4inQnFpcrZCYolCYlGJogLJ" + _
-        "INgx1NnVwMDRL9gzoCgzr0TBJTU3H6vKRHMTg3Q0MZ/8vNTw/Jw0ZDEjAyNjA3Mjc1FeBgZGxgAGCQYQ" + _
-        "YGT2dPJVCHN3ZEAFAJ80q0I="
-
-    DIM welcomeImage AS LONG: welcomeImage = _NEWIMAGE(80 * 8, 16 * 25, 32)
-    SCREEN welcomeImage
+    DIM menuImage AS LONG: menuImage = _NEWIMAGE(__APP_MENU_COLS * __APP_CELL_WIDTH, __APP_MENU_ROWS * __APP_CANVAS_FONT_DEFAULT, 32)
+    SCREEN menuImage
+    _FONT __APP_CANVAS_FONT_DEFAULT
+    _PRINTMODE _KEEPBACKGROUND
     _TITLE __App_FormatWelcomeTitle
 
-    DIM artBuffer AS STRING: artBuffer = _INFLATE$(_BASE64DECODE$(__APP_WELCOME_ART_DATA), __APP_WELCOME_ART_SIZE)
-    ANSIPrint_Print artBuffer
+    DIM focusItem AS LONG: focusItem = __APP_ITEM_BTN_OPEN
+    DIM isEditing AS _BYTE: isEditing = _FALSE
+    DIM editBuf AS STRING: editBuf = _STR_EMPTY
+    DIM editCursorOn AS _BYTE: editCursorOn = _TRUE
+    DIM lastBlinkTick AS _UNSIGNED _INTEGER64: lastBlinkTick = Time_GetMilliseconds
+    DIM showHelp AS _BYTE: showHelp = _FALSE
+    DIM dirty AS _BYTE: dirty = _TRUE
+    DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_NONE
 
-    DIM keyCode AS LONG, nextEvent AS _BYTE
+    ' Clear any stale mouse state left from the viewer
+    DO WHILE _MOUSEINPUT
+    LOOP
+
+    DIM prevMouseCol AS LONG: prevMouseCol = -1
+    DIM prevMouseRow AS LONG: prevMouseRow = -1
+    DIM prevMouseDown AS _BYTE: prevMouseDown = _FALSE
+    DIM mouseCol AS LONG, mouseRow AS LONG, mouseWheel AS LONG
+    DIM clicked AS _BYTE, clickCol AS LONG, clickRow AS LONG
+    DIM hitItem AS LONG, hitPart AS _UNSIGNED _BYTE
+
     DO
-        keyCode = _KEYHIT
-
-        IF keyCode = _KEY_ESC THEN
-            nextEvent = __APP_EVENT_QUIT
-
-        ELSEIF _TOTALDROPPEDFILES > 0 THEN
+        IF _TOTALDROPPEDFILES > 0 THEN
             nextEvent = __APP_EVENT_DROP
-
-        ELSEIF keyCode = _KEY_F1 THEN
-            nextEvent = __APP_EVENT_LOAD
-
-        ELSEIF keyCode = __APP_KEY_UPPER_F _ORELSE keyCode = __APP_KEY_LOWER_F THEN
-            __App_State.canvasFontSize = (__APP_CANVAS_FONT_DEFAULT + __APP_CANVAS_FONT_ALT) - __App_State.canvasFontSize
-
-        ELSEIF keyCode = __APP_KEY_UPPER_M _ORELSE keyCode = __APP_KEY_LOWER_M THEN
-            __App_State.musicEnabled = NOT __App_State.musicEnabled
-            _TITLE __App_FormatWelcomeTitle
-
-        ELSEIF keyCode = __APP_KEY_UPPER_B _ORELSE keyCode = __APP_KEY_LOWER_B THEN
-            __App_State.ansiCps = __App_NextBaudPreset(__App_State.ansiCps)
-
-        ELSEIF keyCode = _KEY_UP THEN
-            __App_State.canvasRows = __App_State.canvasRows + 1
-            IF __App_State.canvasRows > __APP_UI_HEIGHT_MAX THEN __App_State.canvasRows = __APP_UI_HEIGHT_MAX
-
-        ELSEIF keyCode = _KEY_DOWN THEN
-            __App_State.canvasRows = __App_State.canvasRows - 1
-            IF __App_State.canvasRows < __APP_CANVAS_HEIGHT_MIN THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MIN
-
-        ELSEIF keyCode = _KEY_LEFT THEN
-            __App_State.canvasCols = __App_State.canvasCols - 1
-            IF __App_State.canvasCols < __APP_CANVAS_WIDTH_MIN THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MIN
-
-        ELSEIF keyCode = _KEY_RIGHT THEN
-            __App_State.canvasCols = __App_State.canvasCols + 1
-            IF __App_State.canvasCols > __APP_UI_WIDTH_MAX THEN __App_State.canvasCols = __APP_UI_WIDTH_MAX
-
-        ELSEIF keyCode = __APP_KEY_PLUS _ORELSE keyCode = __APP_KEY_EQUAL THEN
-            __App_State.ansiCps = __App_State.ansiCps + __APP_ANSI_CPS_STEP
-            IF __App_State.ansiCps > __APP_UI_CPS_MAX THEN __App_State.ansiCps = __APP_UI_CPS_MAX
-
-        ELSEIF keyCode = __APP_KEY_MINUS _ORELSE keyCode = __APP_KEY_UNDERSCORE THEN
-            __App_State.ansiCps = __App_State.ansiCps - __APP_ANSI_CPS_STEP
-            IF __App_State.ansiCps < __APP_ANSI_CPS_MIN THEN __App_State.ansiCps = __APP_ANSI_CPS_MIN
+            EXIT DO
         END IF
 
-        COLOR Yellow, Purple
-        LOCATE 15, 56: PRINT USING "##"; __App_State.canvasFontSize
-        LOCATE 17, 58: PRINT USING "###"; __App_State.canvasRows
-        LOCATE 19, 57: PRINT USING "###"; __App_State.canvasCols
-        LOCATE 21, 57: PRINT USING "#####"; __App_State.ansiCps
+        mouseWheel = 0
+        clicked = _FALSE
+        DO WHILE _MOUSEINPUT
+            mouseCol = (_MOUSEX \ __APP_CELL_WIDTH) + 1
+            mouseRow = (_MOUSEY \ __APP_CANVAS_FONT_DEFAULT) + 1
+            DIM btnNow AS _BYTE: btnNow = _MOUSEBUTTON(1)
+            IF btnNow _ANDALSO (NOT prevMouseDown) THEN
+                clicked = _TRUE
+                clickCol = mouseCol
+                clickRow = mouseRow
+            END IF
+            prevMouseDown = btnNow
+            mouseWheel = mouseWheel + _MOUSEWHEEL
+        LOOP
+
+        DIM keyCode AS LONG: keyCode = _KEYHIT
+        DIM shiftDown AS _BYTE: shiftDown = (_KEYDOWN(__APP_KEY_LSHIFT) _ORELSE _KEYDOWN(__APP_KEY_RSHIFT))
+
+        ' Help modal consumes clicks and keypresses
+        IF showHelp THEN
+            IF clicked _ORELSE keyCode > 0 THEN
+                showHelp = _FALSE
+                dirty = _TRUE
+            END IF
+        ELSE
+            ' Mouse hover updates focus only when pointer actually moves
+            IF mouseCol <> prevMouseCol _ORELSE mouseRow <> prevMouseRow THEN
+                prevMouseCol = mouseCol
+                prevMouseRow = mouseRow
+                __App_TuiHitTest mouseCol, mouseRow, hitItem, hitPart
+                IF hitItem >= 1 _ANDALSO hitItem <= __APP_ITEM_FOCUS_COUNT _ANDALSO hitItem <> focusItem THEN
+                    IF isEditing THEN
+                        __App_TuiCommitEdit focusItem, editBuf
+                        isEditing = _FALSE
+                    END IF
+                    focusItem = hitItem
+                    dirty = _TRUE
+                END IF
+            END IF
+
+            ' Mouse wheel steps/cycles hovered or focused setting item
+            IF mouseWheel <> 0 THEN
+                __App_TuiHitTest mouseCol, mouseRow, hitItem, hitPart
+                DIM wheelTarget AS LONG: wheelTarget = hitItem
+                IF wheelTarget < 1 _ORELSE wheelTarget > 12 THEN wheelTarget = focusItem
+                IF wheelTarget >= 1 _ANDALSO wheelTarget <= 12 THEN
+                    IF isEditing THEN
+                        __App_TuiCommitEdit focusItem, editBuf
+                        isEditing = _FALSE
+                    END IF
+                    focusItem = wheelTarget
+                    IF mouseWheel < 0 THEN
+                        __App_TuiStepItem wheelTarget, 1, shiftDown
+                    ELSE
+                        __App_TuiStepItem wheelTarget, -1, shiftDown
+                    END IF
+                    dirty = _TRUE
+                END IF
+            END IF
+
+            ' Mouse left-click dispatch
+            IF clicked THEN
+                IF isEditing THEN
+                    __App_TuiCommitEdit focusItem, editBuf
+                    isEditing = _FALSE
+                    dirty = _TRUE
+                END IF
+
+                __App_TuiHitTest clickCol, clickRow, hitItem, hitPart
+                SELECT CASE hitItem
+                    CASE 1 TO 12
+                        focusItem = hitItem
+                        IF hitPart = __APP_PART_LEFT THEN
+                            __App_TuiStepItem hitItem, -1, shiftDown
+                        ELSEIF hitPart = __APP_PART_RIGHT THEN
+                            __App_TuiStepItem hitItem, 1, shiftDown
+                        ELSEIF hitPart = __APP_PART_VALUE THEN
+                            IF __App_TuiIsNumericItem(hitItem) THEN
+                                isEditing = _TRUE
+                                SELECT CASE hitItem
+                                    CASE __APP_ITEM_WIDTH: editBuf = _TOSTR$(__App_State.canvasCols)
+                                    CASE __APP_ITEM_HEIGHT: editBuf = _TOSTR$(__App_State.canvasRows)
+                                    CASE __APP_ITEM_SPEED: editBuf = _TOSTR$(__App_State.ansiCps)
+                                END SELECT
+                                editCursorOn = _TRUE
+                                lastBlinkTick = Time_GetMilliseconds
+                            ELSE
+                                __App_TuiStepItem hitItem, 1, _FALSE
+                            END IF
+                        END IF
+                        dirty = _TRUE
+
+                    CASE __APP_ITEM_BTN_OPEN, __APP_ITEM_DROPZONE
+                        nextEvent = __APP_EVENT_LOAD
+
+                    CASE __APP_ITEM_BTN_RESET
+                        focusItem = __APP_ITEM_BTN_RESET
+                        __App_ResetDefaults
+                        dirty = _TRUE
+
+                    CASE __APP_ITEM_BTN_HELP
+                        focusItem = __APP_ITEM_BTN_HELP
+                        showHelp = _TRUE
+                        dirty = _TRUE
+
+                    CASE __APP_ITEM_BTN_QUIT
+                        nextEvent = __APP_EVENT_QUIT
+                END SELECT
+            END IF
+
+            ' Keyboard dispatch
+            IF keyCode > 0 THEN
+                IF isEditing THEN
+                    SELECT CASE keyCode
+                        CASE ASC_0 TO ASC_9
+                            IF LEN(editBuf) < __App_TuiMaxDigits(focusItem) THEN
+                                editBuf = editBuf + CHR$(keyCode)
+                                dirty = _TRUE
+                            END IF
+
+                        CASE __APP_KEY_BS
+                            IF LEN(editBuf) > 0 THEN
+                                editBuf = LEFT$(editBuf, LEN(editBuf) - 1)
+                                dirty = _TRUE
+                            END IF
+
+                        CASE __APP_KEY_ENTER
+                            __App_TuiCommitEdit focusItem, editBuf
+                            isEditing = _FALSE
+                            dirty = _TRUE
+
+                        CASE _KEY_ESC
+                            isEditing = _FALSE
+                            dirty = _TRUE
+
+                        CASE _KEY_UP, _KEY_DOWN, _KEY_TAB, _KEY_LEFT, _KEY_RIGHT
+                            __App_TuiCommitEdit focusItem, editBuf
+                            isEditing = _FALSE
+                            dirty = _TRUE
+                    END SELECT
+                ELSE
+                    SELECT CASE keyCode
+                        CASE _KEY_ESC
+                            nextEvent = __APP_EVENT_QUIT
+
+                        CASE _KEY_F1, __APP_KEY_UPPER_O, __APP_KEY_LOWER_O
+                            nextEvent = __APP_EVENT_LOAD
+
+                        CASE __APP_KEY_UPPER_B, __APP_KEY_LOWER_B
+                            __App_State.ansiCps = __App_NextBaudPreset(__App_State.ansiCps)
+                            dirty = _TRUE
+
+                        CASE __APP_KEY_UPPER_M, __APP_KEY_LOWER_M
+                            __App_State.musicEnabled = NOT __App_State.musicEnabled
+                            dirty = _TRUE
+
+                        CASE __APP_KEY_UPPER_R, __APP_KEY_LOWER_R
+                            __App_ResetDefaults
+                            dirty = _TRUE
+
+                        CASE __APP_KEY_UPPER_H, __APP_KEY_LOWER_H, __APP_KEY_QUESTION
+                            showHelp = _TRUE
+                            dirty = _TRUE
+
+                        CASE __APP_KEY_TAB
+                            IF shiftDown THEN
+                                focusItem = focusItem - 1
+                                IF focusItem < 1 THEN focusItem = __APP_ITEM_FOCUS_COUNT
+                            ELSE
+                                focusItem = focusItem + 1
+                                IF focusItem > __APP_ITEM_FOCUS_COUNT THEN focusItem = 1
+                            END IF
+                            dirty = _TRUE
+
+                        CASE _KEY_UP
+                            IF focusItem >= 13 THEN
+                                IF focusItem <= 14 THEN focusItem = 6 ELSE focusItem = 12
+                            ELSEIF focusItem = 1 THEN
+                                focusItem = 13
+                            ELSEIF focusItem = 7 THEN
+                                focusItem = 15
+                            ELSE
+                                focusItem = focusItem - 1
+                            END IF
+                            dirty = _TRUE
+
+                        CASE _KEY_DOWN
+                            IF focusItem = 6 THEN
+                                focusItem = 13
+                            ELSEIF focusItem = 12 THEN
+                                focusItem = 15
+                            ELSEIF focusItem >= 13 THEN
+                                IF focusItem <= 14 THEN focusItem = 1 ELSE focusItem = 7
+                            ELSE
+                                focusItem = focusItem + 1
+                            END IF
+                            dirty = _TRUE
+
+                        CASE _KEY_LEFT
+                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                                __App_TuiStepItem focusItem, -1, shiftDown
+                            ELSEIF focusItem > 13 THEN
+                                focusItem = focusItem - 1
+                            ELSE
+                                focusItem = 16
+                            END IF
+                            dirty = _TRUE
+
+                        CASE _KEY_RIGHT
+                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                                __App_TuiStepItem focusItem, 1, shiftDown
+                            ELSEIF focusItem < 16 THEN
+                                focusItem = focusItem + 1
+                            ELSE
+                                focusItem = 13
+                            END IF
+                            dirty = _TRUE
+
+                        CASE __APP_KEY_PLUS, __APP_KEY_EQUAL
+                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                                __App_TuiStepItem focusItem, 1, shiftDown
+                                dirty = _TRUE
+                            END IF
+
+                        CASE __APP_KEY_MINUS, __APP_KEY_UNDERSCORE
+                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                                __App_TuiStepItem focusItem, -1, shiftDown
+                                dirty = _TRUE
+                            END IF
+
+                        CASE ASC_0 TO ASC_9
+                            IF __App_TuiIsNumericItem(focusItem) THEN
+                                isEditing = _TRUE
+                                editBuf = CHR$(keyCode)
+                                editCursorOn = _TRUE
+                                lastBlinkTick = Time_GetMilliseconds
+                                dirty = _TRUE
+                            END IF
+
+                        CASE __APP_KEY_SPACE, __APP_KEY_ENTER
+                            SELECT CASE focusItem
+                                CASE __APP_ITEM_BTN_OPEN
+                                    nextEvent = __APP_EVENT_LOAD
+                                CASE __APP_ITEM_BTN_RESET
+                                    __App_ResetDefaults
+                                    dirty = _TRUE
+                                CASE __APP_ITEM_BTN_HELP
+                                    showHelp = _TRUE
+                                    dirty = _TRUE
+                                CASE __APP_ITEM_BTN_QUIT
+                                    nextEvent = __APP_EVENT_QUIT
+                                CASE ELSE
+                                    IF __App_TuiIsNumericItem(focusItem) THEN
+                                        isEditing = _TRUE
+                                        SELECT CASE focusItem
+                                            CASE __APP_ITEM_WIDTH: editBuf = _TOSTR$(__App_State.canvasCols)
+                                            CASE __APP_ITEM_HEIGHT: editBuf = _TOSTR$(__App_State.canvasRows)
+                                            CASE __APP_ITEM_SPEED: editBuf = _TOSTR$(__App_State.ansiCps)
+                                        END SELECT
+                                        editCursorOn = _TRUE
+                                        lastBlinkTick = Time_GetMilliseconds
+                                    ELSE
+                                        __App_TuiStepItem focusItem, 1, _FALSE
+                                    END IF
+                                    dirty = _TRUE
+                            END SELECT
+                    END SELECT
+                END IF
+            END IF
+        END IF
+
+        ' Blink inline edit cursor at 500 ms
+        IF isEditing THEN
+            DIM nowBlink AS _UNSIGNED _INTEGER64: nowBlink = Time_GetMilliseconds
+            IF nowBlink - lastBlinkTick >= __APP_EDIT_BLINK_MS THEN
+                lastBlinkTick = nowBlink
+                editCursorOn = NOT editCursorOn
+                dirty = _TRUE
+            END IF
+        END IF
+
+        IF dirty THEN
+            __App_TuiRenderMenu focusItem, isEditing, editBuf, editCursorOn, showHelp
+            _DISPLAY
+            dirty = _FALSE
+        END IF
 
         _LIMIT __APP_UPDATES_PER_SECOND
     LOOP WHILE nextEvent = __APP_EVENT_NONE
 
+    _AUTODISPLAY
     SCREEN 0
-    _FREEIMAGE welcomeImage
+    _FREEIMAGE menuImage
 
     __App_RunWelcomeScreen = nextEvent
 END FUNCTION
+
+''' @brief Applies configured cursor shape and visibility to an emulator instance.
+''' @param emu ANSI emulator instance to configure.
+SUB __App_ApplyCursorConfig (emu AS ANSIPrint)
+    SHARED __App_State AS __App_StateData
+
+    ANSIPrint_SetCursorBlink emu, __App_State.cursorBlink
+    SELECT CASE __App_State.streamCursorMode
+        CASE __APP_CURSOR_BLOCK
+            ANSIPrint_SetCursorShape emu, ANSIPRINT_CURSOR_BLOCK
+            ANSIPrint_SetCursorVisible emu, _TRUE
+        CASE __APP_CURSOR_BAR
+            ANSIPrint_SetCursorShape emu, ANSIPRINT_CURSOR_BAR
+            ANSIPrint_SetCursorVisible emu, _TRUE
+        CASE __APP_CURSOR_HIDDEN
+            ANSIPrint_SetCursorShape emu, ANSIPRINT_CURSOR_UNDERLINE
+            ANSIPrint_SetCursorVisible emu, _FALSE
+        CASE ELSE
+            ANSIPrint_SetCursorShape emu, ANSIPRINT_CURSOR_UNDERLINE
+            ANSIPrint_SetCursorVisible emu, _TRUE
+    END SELECT
+END SUB
 
 ''' @brief Loads, streams with accurate raw-byte-rate timing, renders, and pans a single ANSI file.
 ''' @param fileName Path to the ANSI file to display.
@@ -404,22 +1420,27 @@ FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
     END IF
 
     DIM artBuffer AS STRING: artBuffer = _READFILE$(fileName)
-    DIM iceColors AS _BYTE: iceColors = _TRUE
+    DIM artCols AS LONG: artCols = __App_State.canvasCols
+    DIM artRows AS LONG: artRows = __App_State.canvasRows
+    DIM fontSize AS LONG: fontSize = __App_State.canvasFontSize
+    DIM iceColors AS _BYTE: iceColors = __App_State.iceColors
 
-    IF SAUCE_IsPresent(artBuffer) THEN
+    IF __App_State.useSauce _ANDALSO SAUCE_IsPresent(artBuffer) THEN
         DIM sauceData AS SAUCE: SAUCE_Read artBuffer, sauceData
-        __App_State.canvasCols = ANSIPrint_GetSauceWidth(sauceData)
-        __App_State.canvasRows = ANSIPrint_GetSauceHeight(sauceData)
-        __App_State.canvasFontSize = ANSIPrint_GetSauceFontHeight(sauceData)
+        artCols = ANSIPrint_GetSauceWidth(sauceData)
+        artRows = ANSIPrint_GetSauceHeight(sauceData)
+        fontSize = ANSIPrint_GetSauceFontHeight(sauceData)
         iceColors = ANSIPrint_GetSauceIceColors(sauceData)
     END IF
 
-    __App_SetupCanvas
+    __App_SetupCanvas artCols, artRows, fontSize
 
-    ANSIPrint_Create __App_State.ansiEmu, __App_State.canvasCols, __App_State.canvasRows
+    ANSIPrint_Create __App_State.ansiEmu, artCols, artRows
     ANSIPrint_SetIceColors __App_State.ansiEmu, iceColors
     ANSIPrint_SetMusicEnabled __App_State.ansiEmu, __App_State.musicEnabled
-    ANSIPrint_SetCursorVisible __App_State.ansiEmu, _TRUE
+    ANSIPrint_SetAutoWrap __App_State.ansiEmu, __App_State.autoWrap
+    ANSIPrint_SetScrollbackLimit __App_State.ansiEmu, __App_State.scrollbackLimit
+    __App_ApplyCursorConfig __App_State.ansiEmu
 
     DIM baseName AS STRING: baseName = Pathname_GetFileName(fileName)
     DIM artLen AS LONG: artLen = LEN(artBuffer)
@@ -430,9 +1451,9 @@ FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
 
     DIM viewLeftCol AS LONG: viewLeftCol = 1
     DIM viewTopRow AS LONG: viewTopRow = 1
-    DIM maxViewLeft AS LONG: maxViewLeft = __App_State.canvasCols - __App_State.viewCols + 1
+    DIM maxViewLeft AS LONG: maxViewLeft = artCols - __App_State.viewCols + 1
     IF maxViewLeft < 1 THEN maxViewLeft = 1
-    DIM maxViewTop AS LONG: maxViewTop = __App_State.canvasRows - __App_State.viewRows + 1
+    DIM maxViewTop AS LONG: maxViewTop = artRows - __App_State.viewRows + 1
     IF maxViewTop < 1 THEN maxViewTop = 1
 
     DIM byteBudget AS DOUBLE: byteBudget = 0#
@@ -546,7 +1567,7 @@ FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
         END IF
 
         ' Follow cursor vertically while streaming oversized canvases until user pans manually
-        IF (NOT isDone) _ANDALSO followBottom _ANDALSO __App_State.canvasRows > __App_State.viewRows THEN
+        IF (NOT isDone) _ANDALSO followBottom _ANDALSO artRows > __App_State.viewRows THEN
             DIM curRow AS LONG: curRow = ANSIPrint_GetCursorRow(__App_State.ansiEmu)
             IF curRow > viewTopRow + __App_State.viewRows - 1 THEN
                 viewTopRow = curRow - __App_State.viewRows + 1
@@ -569,7 +1590,7 @@ FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
         END IF
 
         DIM newTitle AS STRING
-        newTitle = __App_FormatViewerTitle(baseName, ANSIPrint_GetWindowTitle(__App_State.ansiEmu), isDone, isPaused, viewLeftCol, viewTopRow, scrollCount)
+        newTitle = __App_FormatViewerTitle(baseName, ANSIPrint_GetWindowTitle(__App_State.ansiEmu), artCols, artRows, isDone, isPaused, viewLeftCol, viewTopRow, scrollCount)
         IF newTitle <> lastTitle THEN
             _TITLE newTitle
             lastTitle = newTitle
@@ -591,12 +1612,19 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
     IF Args_GetArgumentIndex("?") > 0 THEN
         _MESSAGEBOX __APP_NAME, __APP_NAME + _CHR_CR + _
             "Syntax: ANSIPrint64 [options] [ansi_art.ans]" + _CHR_CR + _
-            "  -w/--width x      : Text canvas width" + _CHR_CR + _
-            "  -h/--height x     : Text canvas height" + _CHR_CR + _
-            "  -f/--fontheight x : Font height (8, 14, or 16)" + _CHR_CR + _
-            "  -s/--speed x      : Raw bytes / second (0 = unlimited)" + _CHR_CR + _
-            "  -n/--nomusic      : Disable ANSI Music playback" + _CHR_CR + _
-            "  -?                : Shows this message" + STRING$(2, _ASC_CR) + _
+            "  -w/--width x       : Default canvas width (1-999)" + _CHR_CR + _
+            "  -h/--height x      : Default canvas height (1-999)" + _CHR_CR + _
+            "  -f/--fontheight x  : Font height (8, 14, or 16)" + _CHR_CR + _
+            "  -s/--speed x       : Raw bytes / second (0 = unlimited)" + _CHR_CR + _
+            "  -n/--nomusic       : Disable ANSI Music and BEL audio" + _CHR_CR + _
+            "  --nosauce          : Ignore SAUCE metadata overrides" + _CHR_CR + _
+            "  --blink            : Default to 500 ms blink (iCE OFF)" + _CHR_CR + _
+            "  --text             : Render in native SCREEN 0 text mode" + _CHR_CR + _
+            "  --scrollback x     : Max scrollback rows (0 = unlimited)" + _CHR_CR + _
+            "  --cursor <mode>    : underline | block | bar | hidden" + _CHR_CR + _
+            "  --nowrap           : Disable default auto-wrap (DECAWM)" + _CHR_CR + _
+            "  --nocursorblink    : Use steady cursor while streaming" + _CHR_CR + _
+            "  -?                 : Shows this message" + STRING$(2, _ASC_CR) + _
             "Copyright (c) 2026, Samuel Gomes" + STRING$(2, _ASC_CR) + _
             "https://github.com/a740g/", "info"
 
@@ -604,9 +1632,10 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
     ELSE
         DIM argName AS STRING
         DIM argIndex AS LONG: argIndex = 1
+        CONST __APP_CLI_FLAGS = "w|width|h|height|f|fontheight|s|speed|n|nomusic|nosauce|blink|text|scrollback|cursor|nowrap|nocursorblink"
 
         DO
-            argName = Args_GetArgumentName("w|width|h|height|f|fontheight|s|speed|n|nomusic", argIndex)
+            argName = Args_GetArgumentName(__APP_CLI_FLAGS, argIndex)
 
             SELECT CASE argName
                 CASE _STR_EMPTY
@@ -614,13 +1643,11 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
 
                 CASE "w", "width"
                     argIndex = argIndex + 1
-                    __App_State.canvasCols = VAL(COMMAND$(argIndex))
-                    IF __App_State.canvasCols < __APP_CANVAS_WIDTH_MIN THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MIN
+                    __App_State.canvasCols = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_WIDTH_MIN, __APP_UI_WIDTH_MAX)
 
                 CASE "h", "height"
                     argIndex = argIndex + 1
-                    __App_State.canvasRows = VAL(COMMAND$(argIndex))
-                    IF __App_State.canvasRows < __APP_CANVAS_HEIGHT_MIN THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MIN
+                    __App_State.canvasRows = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_HEIGHT_MIN, __APP_UI_HEIGHT_MAX)
 
                 CASE "f", "fontheight"
                     argIndex = argIndex + 1
@@ -631,11 +1658,43 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
 
                 CASE "s", "speed"
                     argIndex = argIndex + 1
-                    __App_State.ansiCps = VAL(COMMAND$(argIndex))
-                    IF __App_State.ansiCps < __APP_ANSI_CPS_MIN THEN __App_State.ansiCps = __APP_ANSI_CPS_MIN
+                    __App_State.ansiCps = _CLAMP(VAL(COMMAND$(argIndex)), __APP_ANSI_CPS_MIN, __APP_UI_CPS_MAX)
 
                 CASE "n", "nomusic"
                     __App_State.musicEnabled = _FALSE
+
+                CASE "nosauce"
+                    __App_State.useSauce = _FALSE
+
+                CASE "blink"
+                    __App_State.iceColors = _FALSE
+
+                CASE "text"
+                    __App_State.renderMode = __APP_RENDER_TEXT0
+
+                CASE "scrollback"
+                    argIndex = argIndex + 1
+                    __App_State.scrollbackLimit = VAL(COMMAND$(argIndex))
+                    IF __App_State.scrollbackLimit < 0 THEN __App_State.scrollbackLimit = 0
+
+                CASE "cursor"
+                    argIndex = argIndex + 1
+                    SELECT CASE LCASE$(_TRIM$(COMMAND$(argIndex)))
+                        CASE "block"
+                            __App_State.streamCursorMode = __APP_CURSOR_BLOCK
+                        CASE "bar"
+                            __App_State.streamCursorMode = __APP_CURSOR_BAR
+                        CASE "hidden"
+                            __App_State.streamCursorMode = __APP_CURSOR_HIDDEN
+                        CASE ELSE
+                            __App_State.streamCursorMode = __APP_CURSOR_UNDERLINE
+                    END SELECT
+
+                CASE "nowrap"
+                    __App_State.autoWrap = _FALSE
+
+                CASE "nocursorblink"
+                    __App_State.cursorBlink = _FALSE
 
                 CASE ELSE
                     nextEvent = __App_DisplayFile(COMMAND$(argIndex))

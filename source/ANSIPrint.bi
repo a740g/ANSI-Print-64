@@ -191,6 +191,16 @@ DECLARE SUB ANSIPrint_SetCursorVisible (emu AS ANSIPrint, isVisible AS _BYTE)
 ''' @param enabled _TRUE for blinking cursor, _FALSE for steady cursor.
 DECLARE SUB ANSIPrint_SetCursorBlink (emu AS ANSIPrint, enabled AS _BYTE)
 
+''' @brief Enables or disables automatic line wrapping at the right margin (DECAWM / ?7).
+''' @param emu ANSI emulator instance to configure.
+''' @param enabled _TRUE to wrap at the right margin (default), _FALSE to clamp at the last column.
+DECLARE SUB ANSIPrint_SetAutoWrap (emu AS ANSIPrint, enabled AS _BYTE)
+
+''' @brief Sets the cursor shape used when rendering (DECSCUSR).
+''' @param emu ANSI emulator instance to configure.
+''' @param shape One of the ANSIPRINT_CURSOR_* constants (invalid values default to ANSIPRINT_CURSOR_DEFAULT).
+DECLARE SUB ANSIPrint_SetCursorShape (emu AS ANSIPrint, shape AS _UNSIGNED _BYTE)
+
 ''' @brief Sets the maximum number of retained scrollback rows (0 = unlimited).
 ''' @param emu ANSI emulator instance to configure.
 ''' @param maxRows Maximum scrollback rows (<= 0 means unlimited).

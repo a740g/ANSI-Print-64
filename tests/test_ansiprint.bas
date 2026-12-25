@@ -345,6 +345,16 @@ ok = ANSIPrint_Write(cEmu, _CHR_ESC + "[2 q")
 TEST_CHECK cEmu.cursorShape = ANSIPRINT_CURSOR_BLOCK _ANDALSO (NOT cEmu.cursorBlink), "DECSCUSR 2 SP q sets steady block"
 ok = ANSIPrint_Write(cEmu, _CHR_ESC + "[!p")
 TEST_CHECK cEmu.cursorVisible _ANDALSO cEmu.autoWrap _ANDALSO cEmu.fgColor = 7, "DECSTR soft-resets modes and SGR"
+
+' Public setters for auto-wrap and cursor shape
+ANSIPrint_SetAutoWrap cEmu, _FALSE
+TEST_CHECK NOT cEmu.autoWrap, "ANSIPrint_SetAutoWrap disables auto-wrap"
+ANSIPrint_SetAutoWrap cEmu, _TRUE
+TEST_CHECK cEmu.autoWrap, "ANSIPrint_SetAutoWrap enables auto-wrap"
+ANSIPrint_SetCursorShape cEmu, ANSIPRINT_CURSOR_BLOCK
+TEST_CHECK cEmu.cursorShape = ANSIPRINT_CURSOR_BLOCK, "ANSIPrint_SetCursorShape sets BLOCK"
+ANSIPrint_SetCursorShape cEmu, 99
+TEST_CHECK cEmu.cursorShape = ANSIPRINT_CURSOR_DEFAULT, "ANSIPrint_SetCursorShape normalizes invalid shape"
 TEST_CASE_END
 
 '-----------------------------------------------------------------------------------------------------------------------
