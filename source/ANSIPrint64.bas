@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=4,1,2,0
-$VERSIONINFO:PRODUCTVERSION#=4,1,2,0
+$VERSIONINFO:FILEVERSION#=4,1,3,0
+$VERSIONINFO:PRODUCTVERSION#=4,1,3,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -34,7 +34,7 @@ $COLOR:32
 '$INCLUDE:'Time.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
-CONST __APP_VERSION_TEXT = "v4.1.2"
+CONST __APP_VERSION_TEXT = "v4.1.3"
 CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
 CONST __APP_UI_HEIGHT_MAX& = 999&
@@ -261,8 +261,7 @@ DO
     END SELECT
 LOOP
 
-IF __App_State.canvasImage < _INVALID_IMAGE THEN
-    SCREEN 0
+IF __App_State.canvasImage < _INVALID_IMAGE _ANDALSO _DISPLAY <> __App_State.canvasImage _ANDALSO _DEST <> __App_State.canvasImage _ANDALSO _SOURCE <> __App_State.canvasImage THEN
     _FREEIMAGE __App_State.canvasImage
 END IF
 SYSTEM
@@ -424,11 +423,7 @@ END FUNCTION
 SUB __App_SetupCanvas (artCols AS LONG, artRows AS LONG, fontSize AS LONG)
     SHARED __App_State AS __App_StateData
 
-    IF __App_State.canvasImage < _INVALID_IMAGE THEN
-        SCREEN 0
-        _FREEIMAGE __App_State.canvasImage
-        __App_State.canvasImage = 0
-    END IF
+    DIM oldCanvas AS LONG: oldCanvas = __App_State.canvasImage
 
     DIM effCols AS LONG: effCols = artCols
     IF effCols < __APP_CANVAS_WIDTH_MIN THEN effCols = __APP_CANVAS_WIDTH_MIN
@@ -473,6 +468,11 @@ SUB __App_SetupCanvas (artCols AS LONG, artRows AS LONG, fontSize AS LONG)
     SCREEN __App_State.canvasImage
     _FONT cellH
     LOCATE , , _FALSE
+
+    ' Free the previous canvas only after SCREEN switches away (required when replacing a SCREEN 0 image)
+    IF oldCanvas < _INVALID_IMAGE _ANDALSO oldCanvas <> __App_State.canvasImage THEN
+        _FREEIMAGE oldCanvas
+    END IF
 END SUB
 
 ''' @brief Fills a character cell rectangle on the 32bpp 8x16 TUI canvas.
