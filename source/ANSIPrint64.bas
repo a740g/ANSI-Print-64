@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=4,2,0,0
-$VERSIONINFO:PRODUCTVERSION#=4,2,0,0
+$VERSIONINFO:FILEVERSION#=4,2,1,0
+$VERSIONINFO:PRODUCTVERSION#=4,2,1,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -34,7 +34,7 @@ $COLOR:32
 '$INCLUDE:'Time.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
-CONST __APP_VERSION_TEXT = "v4.2.0"
+CONST __APP_VERSION_TEXT = "v4.2.1"
 CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
 CONST __APP_UI_HEIGHT_MAX& = 999&
@@ -192,6 +192,7 @@ TYPE __App_StateData
     renderMode AS _UNSIGNED _BYTE
     streamCursorMode AS _UNSIGNED _BYTE
     cursorBlink AS _BYTE
+    pendingFiles AS STRING
     ansiEmu AS ANSIPrint
 END TYPE
 
@@ -1133,11 +1134,16 @@ END SUB
 FUNCTION __App_RunWelcomeScreen () AS _BYTE
     SHARED __App_State AS __App_StateData
 
+    DIM oldCanvas AS LONG: oldCanvas = __App_State.canvasImage
     DIM menuImage AS LONG: menuImage = _NEWIMAGE(__APP_MENU_COLS * __APP_CELL_WIDTH, __APP_MENU_ROWS * __APP_CANVAS_FONT_DEFAULT, 32)
-    SCREEN menuImage
+    __App_State.canvasImage = menuImage
+    SCREEN __App_State.canvasImage
     _FONT __APP_CANVAS_FONT_DEFAULT
     _PRINTMODE _KEEPBACKGROUND
     _TITLE __App_FormatWelcomeTitle
+    IF oldCanvas < _INVALID_IMAGE _ANDALSO oldCanvas <> __App_State.canvasImage THEN
+        _FREEIMAGE oldCanvas
+    END IF
 
     DIM focusItem AS LONG: focusItem = __APP_ITEM_BTN_OPEN
     DIM isEditing AS _BYTE: isEditing = _FALSE
@@ -1518,6 +1524,28 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
             END IF
         END IF
 
+        IF nextEvent = __APP_EVENT_LOAD THEN
+            ' Keep the unpressed main menu visible behind the native file dialog
+            __App_TuiRenderMenu focusItem, hoverItem, hoverPart, 0, __APP_PART_NONE, isEditing, editBuf, editCursorOn, showHelp
+            _DISPLAY
+            DIM selectedList AS STRING
+            selectedList = _OPENFILEDIALOG$(__APP_NAME, , "*.ans|*.ANS|*.asc|*.ASC|*.diz|*.DIZ|*.nfo|*.NFO|*.txt|*.TXT", "ANSI Art Files", _TRUE)
+            IF LEN(selectedList) > 0 THEN
+                __App_State.pendingFiles = selectedList
+            ELSE
+                nextEvent = __APP_EVENT_NONE
+                DO WHILE _MOUSEINPUT
+                LOOP
+                prevMouseDown = _FALSE
+                pressActive = _FALSE
+                pressItem = 0
+                pressPart = __APP_PART_NONE
+                shownPressItem = 0
+                shownPressPart = __APP_PART_NONE
+                dirty = _TRUE
+            END IF
+        END IF
+
         IF dirty THEN
             __App_TuiRenderMenu focusItem, hoverItem, hoverPart, shownPressItem, shownPressPart, isEditing, editBuf, editCursorOn, showHelp
             _DISPLAY
@@ -1527,9 +1555,8 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
         _LIMIT __APP_UPDATES_PER_SECOND
     LOOP WHILE nextEvent = __APP_EVENT_NONE
 
+    ' Leave menuImage active in __App_State.canvasImage so transitions have no black flash
     _AUTODISPLAY
-    SCREEN 0
-    _FREEIMAGE menuImage
 
     __App_RunWelcomeScreen = nextEvent
 END FUNCTION
@@ -1881,13 +1908,18 @@ FUNCTION __App_ProcessDroppedFiles () AS _BYTE
     __App_ProcessDroppedFiles = nextEvent
 END FUNCTION
 
-''' @brief Prompts the user to select files and displays each selected file.
+''' @brief Opens any queued file selections (or prompts via dialog) and displays each file.
 ''' @return The next application event code (__APP_EVENT_*).
 FUNCTION __App_ProcessSelectedFiles () AS _BYTE
-    DIM selectedList AS STRING
+    SHARED __App_State AS __App_StateData
+
+    DIM selectedList AS STRING: selectedList = __App_State.pendingFiles
+    __App_State.pendingFiles = _STR_EMPTY
     DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_NONE
 
-    selectedList = _OPENFILEDIALOG$(__APP_NAME, , "*.ans|*.ANS|*.asc|*.ASC|*.diz|*.DIZ|*.nfo|*.NFO|*.txt|*.TXT", "ANSI Art Files", _TRUE)
+    IF LEN(selectedList) = 0 THEN
+        selectedList = _OPENFILEDIALOG$(__APP_NAME, , "*.ans|*.ANS|*.asc|*.ASC|*.diz|*.DIZ|*.nfo|*.NFO|*.txt|*.TXT", "ANSI Art Files", _TRUE)
+    END IF
     IF LEN(selectedList) = 0 THEN EXIT FUNCTION
 
     REDIM fileNames(0 TO 0) AS STRING
