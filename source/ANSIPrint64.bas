@@ -3,26 +3,11 @@
 ' Copyright (c) 2026 Samuel Gomes
 '-----------------------------------------------------------------------------------------------------------------------
 
+_DEFINE A-Z AS LONG
 OPTION _EXPLICIT
-OPTION BASE 1
 '$STATIC
+OPTION BASE 1
 
-'$INCLUDE:'Core/String.bi'
-'$INCLUDE:'Math/Math.bi'
-'$INCLUDE:'Math/Vector2i.bi'
-'$INCLUDE:'FS/Pathname.bi'
-'$INCLUDE:'CLI/Args.bi'
-'$INCLUDE:'IO/InputManager.bi'
-'$INCLUDE:'Resource/Resource.bi'
-'$INCLUDE:'Graphics/ANSIPrint.bi'
-'-----------------------------------------------------------------------------------------------------------------------
-
-'-----------------------------------------------------------------------------------------------------------------------
-' METACOMMANDS
-'-----------------------------------------------------------------------------------------------------------------------
-$COLOR:32
-$RESIZE:SMOOTH
-$EXEICON:'./ANSIPrint64.ico'
 $VERSIONINFO:CompanyName='Samuel Gomes'
 $VERSIONINFO:FileDescription='ANSI Print 64 executable'
 $VERSIONINFO:InternalName='ANSIPrint64'
@@ -34,11 +19,21 @@ $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
 $VERSIONINFO:FILEVERSION#=1,3,11,0
 $VERSIONINFO:PRODUCTVERSION#=1,3,11,0
-'-----------------------------------------------------------------------------------------------------------------------
+$EXEICON:'./ANSIPrint64.ico'
 
-'-----------------------------------------------------------------------------------------------------------------------
-' CONSTANTS
-'-----------------------------------------------------------------------------------------------------------------------
+$RESIZE:SMOOTH
+
+$COLOR:32
+
+'$INCLUDE:'Core/String.bi'
+'$INCLUDE:'Math/Math.bi'
+'$INCLUDE:'Math/Vector2i.bi'
+'$INCLUDE:'FS/Pathname.bi'
+'$INCLUDE:'Args.bi'
+'$INCLUDE:'IO/InputManager.bi'
+'$INCLUDE:'Resource/Resource.bi'
+'$INCLUDE:'ANSIPrint.bi'
+
 CONST APP_NAME = "ANSI Print 64"
 CONST CANVAS_WIDTH_MAX = 320 ' max width of our text canvas
 CONST CANVAS_WIDTH_MIN = 1
@@ -58,58 +53,12 @@ CONST EVENT_CMDS = 2 ' process command line
 CONST EVENT_LOAD = 3 ' user want to load files
 CONST EVENT_DROP = 4 ' user dropped files
 CONST EVENT_DRAW = 5 ' draw next art
-'-----------------------------------------------------------------------------------------------------------------------
 
-'-----------------------------------------------------------------------------------------------------------------------
-' GLOBAL VARIABLES
-'-----------------------------------------------------------------------------------------------------------------------
 DIM SHARED Canvas AS LONG ' a handle to the canvas image
 DIM SHARED CanvasSize AS Vector2i ' the width and height of our canvas in characters
 DIM SHARED CanvasFont AS LONG ' just holds the font type (not a font handle!)
 DIM SHARED ANSICPS AS LONG ' rendering speed (0 = no delay; 1 = 1 char / sec, 3600 = 3600 char / sec and so on)
-'-----------------------------------------------------------------------------------------------------
 
-'-----------------------------------------------------------------------------------------------------------------------
-' PROGRAM ENTRY POINT
-'-----------------------------------------------------------------------------------------------------------------------
-CHDIR _STARTDIR$ ' Change to the directory specifed by the environment
-ANSICPS = ANSI_CPS_DEFAULT ' set default speed
-CanvasSize.x = CANVAS_WIDTH_DEFAULT ' set default width
-CanvasSize.y = CANVAS_HEIGHT_DEFAULT ' set default height
-CanvasFont = CANVAS_FONT_DEFAULT ' set default font
-SetupCanvas ' set the initial window size
-_TITLE APP_NAME + " " + _OS$ ' Set app title to the way it was
-_ALLOWFULLSCREEN _SQUAREPIXELS , _SMOOTH ' Allow the program window to run fullscreen with Alt+Enter
-_ACCEPTFILEDROP ' Enable drag and drop of files
-
-DIM event AS _BYTE: event = EVENT_CMDS ' defaults to command line event on program entry
-
-' Event loop
-DO
-    SELECT CASE event
-        CASE EVENT_QUIT
-            EXIT DO
-
-        CASE EVENT_CMDS
-            event = OnCommandLine
-
-        CASE EVENT_LOAD
-            event = OnSelectedFiles
-
-        CASE EVENT_DROP
-            event = OnDroppedFiles
-
-        CASE ELSE
-            event = OnWelcomeScreen
-    END SELECT
-LOOP
-
-SYSTEM
-'-----------------------------------------------------------------------------------------------------------------------
-
-'-----------------------------------------------------------------------------------------------------------------------
-' FUNCTIONS & SUBROUTINES
-'-----------------------------------------------------------------------------------------------------------------------
 ' Automatically sets up the window size based on globals
 SUB SetupCanvas
     ' Free any old canvas
@@ -124,7 +73,6 @@ SUB SetupCanvas
     _FONT CanvasFont ' set the current font
     LOCATE , , _FALSE ' turn cursor off
 END SUB
-
 
 ' Welcome screen loop
 FUNCTION OnWelcomeScreen%%
@@ -214,7 +162,6 @@ FUNCTION OnWelcomeScreen%%
     DATA YGT2dPJVCHN3ZEAFAJ80q0I=
 END FUNCTION
 
-
 ' Initializes, loads and renders an ANSI file
 ' Also checks for input, shows info etc
 FUNCTION DoFileDraw%% (fileName AS STRING)
@@ -271,7 +218,6 @@ FUNCTION DoFileDraw%% (fileName AS STRING)
 
     _TITLE APP_NAME + " " + _OS$ ' Set app title to the way it was
 END FUNCTION
-
 
 ' Processes the command line one file at a time
 FUNCTION OnCommandLine%%
@@ -330,7 +276,6 @@ FUNCTION OnCommandLine%%
     OnCommandLine = e
 END FUNCTION
 
-
 ' Processes dropped files one file at a time
 FUNCTION OnDroppedFiles%%
     ' Make a copy of the dropped file and clear the list
@@ -352,7 +297,6 @@ FUNCTION OnDroppedFiles%%
     OnDroppedFiles = e
 END FUNCTION
 
-
 ' Processes a list of files selected by the user
 FUNCTION OnSelectedFiles%%
     DIM ofdList AS STRING
@@ -373,4 +317,40 @@ FUNCTION OnSelectedFiles%%
 
     OnSelectedFiles = e
 END FUNCTION
+
 '-----------------------------------------------------------------------------------------------------------------------
+' PROGRAM ENTRY POINT
+'-----------------------------------------------------------------------------------------------------------------------
+CHDIR _STARTDIR$ ' Change to the directory specifed by the environment
+ANSICPS = ANSI_CPS_DEFAULT ' set default speed
+CanvasSize.x = CANVAS_WIDTH_DEFAULT ' set default width
+CanvasSize.y = CANVAS_HEIGHT_DEFAULT ' set default height
+CanvasFont = CANVAS_FONT_DEFAULT ' set default font
+SetupCanvas ' set the initial window size
+_TITLE APP_NAME + " " + _OS$ ' Set app title to the way it was
+_ALLOWFULLSCREEN _SQUAREPIXELS , _SMOOTH ' Allow the program window to run fullscreen with Alt+Enter
+_ACCEPTFILEDROP ' Enable drag and drop of files
+
+DIM event AS _BYTE: event = EVENT_CMDS ' defaults to command line event on program entry
+
+' Event loop
+DO
+    SELECT CASE event
+        CASE EVENT_QUIT
+            EXIT DO
+
+        CASE EVENT_CMDS
+            event = OnCommandLine
+
+        CASE EVENT_LOAD
+            event = OnSelectedFiles
+
+        CASE EVENT_DROP
+            event = OnDroppedFiles
+
+        CASE ELSE
+            event = OnWelcomeScreen
+    END SELECT
+LOOP
+
+SYSTEM

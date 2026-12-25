@@ -12,11 +12,10 @@
 
 $INCLUDEONCE
 
-'$INCLUDE:'../Core/Common.bi'
-'$INCLUDE:'../Core/Types.bi'
-'$INCLUDE:'Graphics2D.bi'
-'$INCLUDE:'../Resource/SAUCE.bi'
-'$INCLUDE:'../Math/Vector2i.bi'
+'$INCLUDE:'Core/Common.bi'
+'$INCLUDE:'Core/Types.bi'
+'$INCLUDE:'Resource/SAUCE.bi'
+'$INCLUDE:'Math/Vector2i.bi'
 
 ' ANSI constants
 CONST ANSI_ESC_DECSC = 55 ' Save Cursor Position in Memory
@@ -79,6 +78,14 @@ TYPE __ANSIEmulatorType
     lastChar AS _UNSIGNED _BYTE ' last character rendered
     lastCharX AS LONG ' the x position of the last "printed" character
     CPS AS LONG ' characters / second
+END TYPE
+
+' This matches the QB64 BGRA 32-bit style color for little endian systems
+TYPE BGRAType
+    b AS _UNSIGNED _BYTE
+    g AS _UNSIGNED _BYTE
+    r AS _UNSIGNED _BYTE
+    a AS _UNSIGNED _BYTE
 END TYPE
 
 DIM __ANSIEmu AS __ANSIEmulatorType ' emulator state
@@ -756,10 +763,11 @@ SUB ANSI_SetTextCanvasColor (c AS _UNSIGNED LONG, isBackground AS LONG, isLegacy
     END IF
 
     ' Graphics_SetBackgroundColor & Graphics_SetForegroundColor has the logic to deal with SCREEN 0 color nonsense
+    ' TODO: I think libqb can handle the background colors correctly now. But we'll need to check.
     IF isBackground THEN
-        Graphics_SetBackgroundColor nRGB
+        COLOR , nRGB
     ELSE
-        Graphics_SetForegroundColor nRGB
+        COLOR nRGB
     END IF
 END SUB
 

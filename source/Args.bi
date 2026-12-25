@@ -1,62 +1,9 @@
 '-----------------------------------------------------------------------------------------------------------------------
 ' Program arguments parsing library
-' Copyright (c) 2025 Samuel Gomes
+' Copyright (c) 2026 Samuel Gomes
 '-----------------------------------------------------------------------------------------------------------------------
 
 $INCLUDEONCE
-
-'$INCLUDE:'../Core/Common.bi'
-
-'-----------------------------------------------------------------------------------------------------------------------
-' TEST CODE
-'-----------------------------------------------------------------------------------------------------------------------
-'OPTION _EXPLICIT
-'PRINT "Program executable path name is:"
-'PRINT Args_GetExecutablePathName$
-'PRINT
-
-'DIM argName AS STRING
-'DIM AS LONG argIndex: argIndex = 1 ' start with the first argument
-
-'DO
-'    argName = Args_GetArgumentName("w|width|h|height|b|bpp|s|silent|x", argIndex)
-'    SELECT CASE argName
-'        CASE _STR_EMPTY
-'            EXIT DO
-
-'        CASE "w", "width"
-'            argIndex = argIndex + 1 ' value at next index
-'            PRINT "width = "; COMMAND$(argIndex)
-
-'        CASE "h", "height"
-'            argIndex = argIndex + 1 ' value at next index
-'            PRINT "height = "; COMMAND$(argIndex)
-
-'        CASE "b", "bpp"
-'            argIndex = argIndex + 1 ' value at next index
-'            PRINT "bpp = "; COMMAND$(argIndex)
-
-'        CASE "s", "silent"
-'            PRINT "Silent operation"
-
-'        CASE "x"
-'            PRINT "Secret x argument found!"
-
-'        CASE ELSE
-'            PRINT "Handle "; COMMAND$(argIndex)
-'    END SELECT
-
-'    argIndex = argIndex + 1 ' move to the next index
-'LOOP WHILE LEN(argName)
-
-'argIndex = Args_GetArgumentIndex("x")
-
-'IF argIndex > 0 THEN
-'    PRINT "Secret x argument found!"
-'END IF
-
-'END
-'-------------------------------------------------------------------------------------------------------------------
 
 ''' @brief Extracts the argument name from a raw argument string.
 ''' @param rawArg The raw argument string (e.g., "-width", "/h", "--silent").
