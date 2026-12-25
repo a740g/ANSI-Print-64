@@ -57,4 +57,4 @@ $(TARGET): $(SOURCE) $(DEPS)
 	$(QB64PE) $(QB64PE_FLAGS) $(SOURCE) -o $@
 
 clean:
-	-$(RM) $(call FIXPATH,$(TARGET))
+	-$(RM) $(call FIXPATH,$(TARGET) source/$(TARGET))
