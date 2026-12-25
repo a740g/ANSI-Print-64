@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=4,1,0,0
-$VERSIONINFO:PRODUCTVERSION#=4,1,0,0
+$VERSIONINFO:FILEVERSION#=4,1,2,0
+$VERSIONINFO:PRODUCTVERSION#=4,1,2,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -34,7 +34,7 @@ $COLOR:32
 '$INCLUDE:'Time.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
-CONST __APP_VERSION_TEXT = "v4.1.0"
+CONST __APP_VERSION_TEXT = "v4.1.2"
 CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
 CONST __APP_UI_HEIGHT_MAX& = 999&
@@ -113,12 +113,12 @@ CONST __APP_RIGHT_BOX_COL& = 42&
 CONST __APP_RIGHT_BOX_W& = 36&
 CONST __APP_RIGHT_LABEL_COL& = 44&
 CONST __APP_RIGHT_CTRL_COL& = 60&
-CONST __APP_PANEL_TOP_ROW& = 3&
+CONST __APP_PANEL_TOP_ROW& = 2&
 CONST __APP_PANEL_H& = 10&
-CONST __APP_FIRST_ITEM_ROW& = 5&
+CONST __APP_FIRST_ITEM_ROW& = 4&
 CONST __APP_VALUE_W& = 11&
 CONST __APP_DROP_COL& = 3&
-CONST __APP_DROP_ROW& = 14&
+CONST __APP_DROP_ROW& = 13&
 CONST __APP_DROP_W& = 75&
 CONST __APP_DROP_H& = 4&
 CONST __APP_BTN_ROW& = 19&
@@ -135,6 +135,8 @@ CONST __APP_BTN_QUIT_CAPTION = " Quit "
 CONST __APP_COL_BLACK~& = _RGB32(0, 0, 0)
 CONST __APP_COL_BLUE~& = _RGB32(0, 0, 170)
 CONST __APP_COL_CYAN~& = _RGB32(0, 170, 170)
+CONST __APP_COL_DARKCYAN~& = _RGB32(0, 120, 120)
+CONST __APP_COL_HOVERBLUE~& = _RGB32(0, 85, 170)
 CONST __APP_COL_RED~& = _RGB32(170, 0, 0)
 CONST __APP_COL_GRAY~& = _RGB32(170, 170, 170)
 CONST __APP_COL_DKGRAY~& = _RGB32(85, 85, 85)
@@ -574,25 +576,40 @@ FUNCTION __App_CenterText (text AS STRING, fieldW AS LONG) AS STRING
     END IF
 END FUNCTION
 
-''' @brief Draws a classic DOS/Borland push button with drop shadow.
+''' @brief Draws a classic DOS/Borland push button with hover and pressed drop-shadow animation.
 ''' @param startCol 1-based left column.
 ''' @param startRow 1-based button row.
 ''' @param caption Button text including surrounding spaces.
-''' @param isFocused _TRUE when keyboard/mouse focus is on this button.
-SUB __App_TuiButton (startCol AS LONG, startRow AS LONG, caption AS STRING, isFocused AS _BYTE)
+''' @param isFocused _TRUE when keyboard focus is on this button.
+''' @param isHovered _TRUE when the mouse cursor is hovering over this button.
+''' @param isPressed _TRUE while mouse button is held down inside this button.
+SUB __App_TuiButton (startCol AS LONG, startRow AS LONG, caption AS STRING, isFocused AS _BYTE, isHovered AS _BYTE, isPressed AS _BYTE)
     DIM btnLen AS LONG: btnLen = LEN(caption)
     DIM fg AS _UNSIGNED LONG, bg AS _UNSIGNED LONG
-    IF isFocused THEN
-        fg = __APP_COL_YELLOW
-        bg = __APP_COL_CYAN
-    ELSE
-        fg = __APP_COL_BLACK
-        bg = __APP_COL_GRAY
-    END IF
 
-    __App_TuiText startCol, startRow, caption, fg, bg
-    __App_TuiText startCol + btnLen, startRow, CHR$(220), __APP_COL_BLACK, __APP_COL_BLUE
-    __App_TuiText startCol + 1, startRow + 1, STRING$(btnLen, 223), __APP_COL_BLACK, __APP_COL_BLUE
+    IF isPressed THEN
+        fg = __APP_COL_YELLOW
+        bg = __APP_COL_DARKCYAN
+        ' Collapse drop shadow and shift button face 1 column right
+        __App_TuiText startCol, startRow, " ", __APP_COL_BLACK, __APP_COL_BLUE
+        __App_TuiText startCol + 1, startRow, caption, fg, bg
+        __App_TuiFillRect startCol + 1, startRow + 1, btnLen, 1, _ASC_SPACE, __APP_COL_BLACK, __APP_COL_BLUE
+    ELSE
+        IF isHovered THEN
+            fg = __APP_COL_WHITE
+            bg = __APP_COL_CYAN
+        ELSEIF isFocused THEN
+            fg = __APP_COL_YELLOW
+            bg = __APP_COL_CYAN
+        ELSE
+            fg = __APP_COL_BLACK
+            bg = __APP_COL_GRAY
+        END IF
+
+        __App_TuiText startCol, startRow, caption, fg, bg
+        __App_TuiText startCol + btnLen, startRow, CHR$(220), __APP_COL_BLACK, __APP_COL_BLUE
+        __App_TuiText startCol + 1, startRow + 1, STRING$(btnLen, 223), __APP_COL_BLACK, __APP_COL_BLUE
+    END IF
 END SUB
 
 ''' @brief Formats the label shown inside a setting item's value cell.
@@ -841,7 +858,7 @@ SUB __App_TuiHitTest (mouseCol AS LONG, mouseRow AS LONG, outItem AS LONG, outPa
                 outPart = __APP_PART_LEFT
             ELSEIF mouseCol >= __APP_LEFT_CTRL_COL + 2 _ANDALSO mouseCol <= __APP_LEFT_CTRL_COL + 2 + __APP_VALUE_W - 1 THEN
                 outPart = __APP_PART_VALUE
-            ELSEIF mouseCol >= __APP_LEFT_CTRL_COL + 3 + __APP_VALUE_W _ANDALSO mouseCol <= __APP_LEFT_CTRL_COL + 5 + __APP_VALUE_W THEN
+            ELSEIF mouseCol >= __APP_LEFT_CTRL_COL + 2 + __APP_VALUE_W _ANDALSO mouseCol <= __APP_LEFT_CTRL_COL + 4 + __APP_VALUE_W THEN
                 outPart = __APP_PART_RIGHT
             ELSE
                 outPart = __APP_PART_ROW
@@ -856,7 +873,7 @@ SUB __App_TuiHitTest (mouseCol AS LONG, mouseRow AS LONG, outItem AS LONG, outPa
                 outPart = __APP_PART_LEFT
             ELSEIF mouseCol >= __APP_RIGHT_CTRL_COL + 2 _ANDALSO mouseCol <= __APP_RIGHT_CTRL_COL + 2 + __APP_VALUE_W - 1 THEN
                 outPart = __APP_PART_VALUE
-            ELSEIF mouseCol >= __APP_RIGHT_CTRL_COL + 3 + __APP_VALUE_W _ANDALSO mouseCol <= __APP_RIGHT_CTRL_COL + 5 + __APP_VALUE_W THEN
+            ELSEIF mouseCol >= __APP_RIGHT_CTRL_COL + 2 + __APP_VALUE_W _ANDALSO mouseCol <= __APP_RIGHT_CTRL_COL + 4 + __APP_VALUE_W THEN
                 outPart = __APP_PART_RIGHT
             ELSE
                 outPart = __APP_PART_ROW
@@ -887,7 +904,7 @@ SUB __App_TuiHitTest (mouseCol AS LONG, mouseRow AS LONG, outItem AS LONG, outPa
     END IF
 END SUB
 
-''' @brief Draws a single setting row with label, stepper arrows, and styled value cell.
+''' @brief Draws a single setting row with label, hover/pressed stepper arrows, and styled value cell.
 ''' @param itemIdx Setting item ID (1..12).
 ''' @param label Text label.
 ''' @param labelCol 1-based column for the label.
@@ -895,24 +912,50 @@ END SUB
 ''' @param rowIdx 1-based row on the menu screen.
 ''' @param rowW Total highlight bar width spanning label and control.
 ''' @param isFocused _TRUE when focused.
+''' @param hoverPart Hovered part (__APP_PART_*) for this row, or __APP_PART_NONE.
+''' @param pressedPart Pressed part (__APP_PART_*) while mouse is held inside this row, or __APP_PART_NONE.
 ''' @param isEditing _TRUE when editing inline.
 ''' @param editBuf Current inline edit digits.
 ''' @param editCursorOn _TRUE when the edit cursor is visible.
-SUB __App_TuiDrawSettingRow (itemIdx AS LONG, label AS STRING, labelCol AS LONG, ctrlCol AS LONG, rowIdx AS LONG, rowW AS LONG, isFocused AS _BYTE, isEditing AS _BYTE, editBuf AS STRING, editCursorOn AS _BYTE)
-    DIM rowBg AS _UNSIGNED LONG, labelFg AS _UNSIGNED LONG, arrowFg AS _UNSIGNED LONG
+SUB __App_TuiDrawSettingRow (itemIdx AS LONG, label AS STRING, labelCol AS LONG, ctrlCol AS LONG, rowIdx AS LONG, rowW AS LONG, isFocused AS _BYTE, hoverPart AS _UNSIGNED _BYTE, pressedPart AS _UNSIGNED _BYTE, isEditing AS _BYTE, editBuf AS STRING, editCursorOn AS _BYTE)
+    DIM rowBg AS _UNSIGNED LONG, labelFg AS _UNSIGNED LONG
+    DIM leftFg AS _UNSIGNED LONG, leftBg AS _UNSIGNED LONG
+    DIM rightFg AS _UNSIGNED LONG, rightBg AS _UNSIGNED LONG
+
     IF isFocused THEN
         rowBg = __APP_COL_CYAN
         labelFg = __APP_COL_YELLOW
-        arrowFg = __APP_COL_YELLOW
+        leftFg = __APP_COL_YELLOW
+        rightFg = __APP_COL_YELLOW
     ELSE
         rowBg = __APP_COL_BLUE
         labelFg = __APP_COL_GRAY
-        arrowFg = __APP_COL_LTCYAN
+        leftFg = __APP_COL_LTCYAN
+        rightFg = __APP_COL_LTCYAN
+    END IF
+
+    leftBg = rowBg
+    rightBg = rowBg
+
+    IF pressedPart = __APP_PART_LEFT THEN
+        leftFg = __APP_COL_YELLOW
+        leftBg = __APP_COL_BLACK
+    ELSEIF hoverPart = __APP_PART_LEFT THEN
+        leftFg = __APP_COL_BLACK
+        leftBg = __APP_COL_LTCYAN
+    END IF
+
+    IF pressedPart = __APP_PART_RIGHT THEN
+        rightFg = __APP_COL_YELLOW
+        rightBg = __APP_COL_BLACK
+    ELSEIF hoverPart = __APP_PART_RIGHT THEN
+        rightFg = __APP_COL_BLACK
+        rightBg = __APP_COL_LTCYAN
     END IF
 
     __App_TuiFillRect labelCol - 1, rowIdx, rowW, 1, _ASC_SPACE, labelFg, rowBg
     __App_TuiText labelCol, rowIdx, label, labelFg, rowBg
-    __App_TuiText ctrlCol, rowIdx, CHR$(17), arrowFg, rowBg
+    __App_TuiText ctrlCol - 1, rowIdx, " " + CHR$(17) + " ", leftFg, leftBg
 
     DIM valText AS STRING: valText = __App_TuiFormatValue(itemIdx, editBuf, isEditing, editCursorOn)
     DIM valFg AS _UNSIGNED LONG, valBg AS _UNSIGNED LONG
@@ -920,8 +963,20 @@ SUB __App_TuiDrawSettingRow (itemIdx AS LONG, label AS STRING, labelCol AS LONG,
     IF isEditing THEN
         valFg = __APP_COL_LTCYAN
         valBg = __APP_COL_BLACK
+    ELSEIF pressedPart = __APP_PART_VALUE THEN
+        valBg = __APP_COL_BLACK
+        IF __App_TuiIsBoolItem(itemIdx) THEN
+            IF INSTR(valText, "ON") > 0 THEN valFg = __APP_COL_LTGREEN ELSE valFg = __APP_COL_LTRED
+        ELSE
+            valFg = __APP_COL_YELLOW
+        END IF
     ELSE
-        valBg = rowBg
+        IF hoverPart = __APP_PART_VALUE THEN
+            valBg = __APP_COL_HOVERBLUE
+        ELSE
+            valBg = rowBg
+        END IF
+
         IF __App_TuiIsBoolItem(itemIdx) THEN
             IF INSTR(valText, "ON") > 0 THEN
                 valFg = __APP_COL_LTGREEN
@@ -934,7 +989,7 @@ SUB __App_TuiDrawSettingRow (itemIdx AS LONG, label AS STRING, labelCol AS LONG,
     END IF
 
     __App_TuiText ctrlCol + 2, rowIdx, valText, valFg, valBg
-    __App_TuiText ctrlCol + 2 + __APP_VALUE_W + 1, rowIdx, CHR$(16), arrowFg, rowBg
+    __App_TuiText ctrlCol + 2 + __APP_VALUE_W, rowIdx, " " + CHR$(16) + " ", rightFg, rightBg
 END SUB
 
 ''' @brief Draws the centered modal help overlay listing menu and viewer controls.
@@ -981,46 +1036,69 @@ SUB __App_TuiDrawStatusBar ()
     __App_TuiText col, __APP_MENU_ROWS, " Quit", __APP_COL_BLACK, __APP_COL_GRAY
 END SUB
 
+''' @brief Returns hoverPart if itemIdx matches hoverItem, otherwise __APP_PART_NONE.
+''' @param itemIdx Target item ID.
+''' @param hoverItem Hovered item ID.
+''' @param hoverPart Hovered part.
+''' @return Matching part or __APP_PART_NONE.
+FUNCTION __App_TuiPartForItem (itemIdx AS LONG, hoverItem AS LONG, hoverPart AS _UNSIGNED _BYTE) AS _UNSIGNED _BYTE
+    IF itemIdx = hoverItem THEN
+        __App_TuiPartForItem = hoverPart
+    ELSE
+        __App_TuiPartForItem = __APP_PART_NONE
+    END IF
+END FUNCTION
+
 ''' @brief Renders the entire 80x25 classic DOS/BBS main menu screen.
 ''' @param focusItem Currently focused item ID (1..16).
+''' @param hoverItem Currently hovered item ID (0 if none).
+''' @param hoverPart Currently hovered part (__APP_PART_*).
+''' @param pressedItem Item ID showing pressed-down feedback (0 if none).
+''' @param pressedPart Part showing pressed-down feedback (__APP_PART_*).
 ''' @param isEditing _TRUE while inline numeric editing is active.
 ''' @param editBuf Current inline edit digits.
 ''' @param editCursorOn _TRUE on visible edit cursor phase.
 ''' @param showHelp _TRUE to draw the help modal overlay.
-SUB __App_TuiRenderMenu (focusItem AS LONG, isEditing AS _BYTE, editBuf AS STRING, editCursorOn AS _BYTE, showHelp AS _BYTE)
+SUB __App_TuiRenderMenu (focusItem AS LONG, hoverItem AS LONG, hoverPart AS _UNSIGNED _BYTE, pressedItem AS LONG, pressedPart AS _UNSIGNED _BYTE, isEditing AS _BYTE, editBuf AS STRING, editCursorOn AS _BYTE, showHelp AS _BYTE)
     SHARED __App_State AS __App_StateData
 
     ' Desktop fill
     __App_TuiFillRect 1, 1, __APP_MENU_COLS, __APP_MENU_ROWS, _ASC_SPACE, __APP_COL_GRAY, __APP_COL_BLUE
-
-    ' Top title bar
-    __App_TuiFillRect 1, 1, __APP_MENU_COLS, 1, _ASC_SPACE, __APP_COL_BLACK, __APP_COL_GRAY
-    __App_TuiText 2, 1, __APP_NAME + "  " + __APP_VERSION_TEXT, __APP_COL_BLACK, __APP_COL_GRAY
-    __App_TuiText 56, 1, "ANSI & ANSImation Viewer", __APP_COL_BLUE, __APP_COL_GRAY
 
     ' Left and right option panels
     __App_TuiBox __APP_LEFT_BOX_COL, __APP_PANEL_TOP_ROW, __APP_LEFT_BOX_W, __APP_PANEL_H, "Display & Cursor", _TRUE, __APP_COL_LTCYAN, __APP_COL_BLUE, _TRUE
     __App_TuiBox __APP_RIGHT_BOX_COL, __APP_PANEL_TOP_ROW, __APP_RIGHT_BOX_W, __APP_PANEL_H, "Playback & Emulation", _TRUE, __APP_COL_LTCYAN, __APP_COL_BLUE, _TRUE
 
     ' Left panel rows (1..6)
-    __App_TuiDrawSettingRow __APP_ITEM_WIDTH, "Canvas Width", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 5, 35, focusItem = __APP_ITEM_WIDTH, isEditing _ANDALSO focusItem = __APP_ITEM_WIDTH, editBuf, editCursorOn
-    __App_TuiDrawSettingRow __APP_ITEM_HEIGHT, "Canvas Height", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 6, 35, focusItem = __APP_ITEM_HEIGHT, isEditing _ANDALSO focusItem = __APP_ITEM_HEIGHT, editBuf, editCursorOn
-    __App_TuiDrawSettingRow __APP_ITEM_FONT, "Font Height", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 7, 35, focusItem = __APP_ITEM_FONT, _FALSE, editBuf, _FALSE
-    __App_TuiDrawSettingRow __APP_ITEM_RENDER, "Render Mode", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 8, 35, focusItem = __APP_ITEM_RENDER, _FALSE, editBuf, _FALSE
-    __App_TuiDrawSettingRow __APP_ITEM_CURSOR, "Stream Cursor", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 9, 35, focusItem = __APP_ITEM_CURSOR, _FALSE, editBuf, _FALSE
-    __App_TuiDrawSettingRow __APP_ITEM_CURBLINK, "Cursor Blink", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, 10, 35, focusItem = __APP_ITEM_CURBLINK, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_WIDTH, "Canvas Width", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW, 35, focusItem = __APP_ITEM_WIDTH, __App_TuiPartForItem(__APP_ITEM_WIDTH, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_WIDTH, pressedItem, pressedPart), isEditing _ANDALSO focusItem = __APP_ITEM_WIDTH, editBuf, editCursorOn
+    __App_TuiDrawSettingRow __APP_ITEM_HEIGHT, "Canvas Height", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW + 1, 35, focusItem = __APP_ITEM_HEIGHT, __App_TuiPartForItem(__APP_ITEM_HEIGHT, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_HEIGHT, pressedItem, pressedPart), isEditing _ANDALSO focusItem = __APP_ITEM_HEIGHT, editBuf, editCursorOn
+    __App_TuiDrawSettingRow __APP_ITEM_FONT, "Font Height", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW + 2, 35, focusItem = __APP_ITEM_FONT, __App_TuiPartForItem(__APP_ITEM_FONT, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_FONT, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_RENDER, "Render Mode", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW + 3, 35, focusItem = __APP_ITEM_RENDER, __App_TuiPartForItem(__APP_ITEM_RENDER, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_RENDER, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_CURSOR, "Stream Cursor", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW + 4, 35, focusItem = __APP_ITEM_CURSOR, __App_TuiPartForItem(__APP_ITEM_CURSOR, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_CURSOR, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_CURBLINK, "Cursor Blink", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW + 5, 35, focusItem = __APP_ITEM_CURBLINK, __App_TuiPartForItem(__APP_ITEM_CURBLINK, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_CURBLINK, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
 
     ' Right panel rows (7..12)
-    __App_TuiDrawSettingRow __APP_ITEM_SPEED, "Speed (B/s)", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 5, 34, focusItem = __APP_ITEM_SPEED, isEditing _ANDALSO focusItem = __APP_ITEM_SPEED, editBuf, editCursorOn
-    __App_TuiDrawSettingRow __APP_ITEM_MUSIC, "ANSI Music", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 6, 34, focusItem = __APP_ITEM_MUSIC, _FALSE, editBuf, _FALSE
-    __App_TuiDrawSettingRow __APP_ITEM_SAUCE, "Use SAUCE", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 7, 34, focusItem = __APP_ITEM_SAUCE, _FALSE, editBuf, _FALSE
-    __App_TuiDrawSettingRow __APP_ITEM_ICE, "iCE Colors", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 8, 34, focusItem = __APP_ITEM_ICE, _FALSE, editBuf, _FALSE
-    __App_TuiDrawSettingRow __APP_ITEM_SCROLLBACK, "Scrollback", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 9, 34, focusItem = __APP_ITEM_SCROLLBACK, _FALSE, editBuf, _FALSE
-    __App_TuiDrawSettingRow __APP_ITEM_AUTOWRAP, "Auto-Wrap", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, 10, 34, focusItem = __APP_ITEM_AUTOWRAP, _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_SPEED, "Speed (B/s)", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW, 34, focusItem = __APP_ITEM_SPEED, __App_TuiPartForItem(__APP_ITEM_SPEED, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_SPEED, pressedItem, pressedPart), isEditing _ANDALSO focusItem = __APP_ITEM_SPEED, editBuf, editCursorOn
+    __App_TuiDrawSettingRow __APP_ITEM_MUSIC, "ANSI Music", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 1, 34, focusItem = __APP_ITEM_MUSIC, __App_TuiPartForItem(__APP_ITEM_MUSIC, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_MUSIC, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_SAUCE, "Use SAUCE", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 2, 34, focusItem = __APP_ITEM_SAUCE, __App_TuiPartForItem(__APP_ITEM_SAUCE, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_SAUCE, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_ICE, "iCE Colors", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 3, 34, focusItem = __APP_ITEM_ICE, __App_TuiPartForItem(__APP_ITEM_ICE, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_ICE, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_SCROLLBACK, "Scrollback", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 4, 34, focusItem = __APP_ITEM_SCROLLBACK, __App_TuiPartForItem(__APP_ITEM_SCROLLBACK, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_SCROLLBACK, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_AUTOWRAP, "Auto-Wrap", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 5, 34, focusItem = __APP_ITEM_AUTOWRAP, __App_TuiPartForItem(__APP_ITEM_AUTOWRAP, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_AUTOWRAP, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
 
-    ' Files & active profile box
-    __App_TuiBox __APP_DROP_COL, __APP_DROP_ROW, __APP_DROP_W, __APP_DROP_H, "Files & Active Profile", _TRUE, __APP_COL_LTCYAN, __APP_COL_BLUE, _TRUE
-    __App_TuiText 5, 15, "Drag & drop .ANS/.ASC/.DIZ/.NFO/.TXT files here, or click Open below.", __APP_COL_WHITE, __APP_COL_BLUE
+    ' Files & active profile box (interactive drop zone with hover & pressed states)
+    DIM dropBorder AS _UNSIGNED LONG: dropBorder = __APP_COL_LTCYAN
+    DIM dropFill AS _UNSIGNED LONG: dropFill = __APP_COL_BLUE
+    DIM dropShadow AS _BYTE: dropShadow = _TRUE
+    IF pressedItem = __APP_ITEM_DROPZONE THEN
+        dropBorder = __APP_COL_WHITE
+        dropFill = __APP_COL_HOVERBLUE
+        dropShadow = _FALSE
+    ELSEIF hoverItem = __APP_ITEM_DROPZONE THEN
+        dropBorder = __APP_COL_YELLOW
+    END IF
+
+    __App_TuiBox __APP_DROP_COL, __APP_DROP_ROW, __APP_DROP_W, __APP_DROP_H, "Files & Active Profile", _TRUE, dropBorder, dropFill, dropShadow
+    __App_TuiText 5, __APP_DROP_ROW + 1, "Drag & drop .ANS/.ASC/.DIZ/.NFO/.TXT files here, or click Open below.", __APP_COL_WHITE, dropFill
 
     DIM spdLabel AS STRING
     IF __App_State.ansiCps <= 0 THEN spdLabel = "MAX" ELSE spdLabel = _TOSTR$(__App_State.ansiCps) + " B/s"
@@ -1032,13 +1110,13 @@ SUB __App_TuiRenderMenu (focusItem AS LONG, isEditing AS _BYTE, editBuf AS STRIN
     summary = _TOSTR$(__App_State.canvasCols) + "x" + _TOSTR$(__App_State.canvasRows) + " " + _
         _TOSTR$(__App_State.canvasFontSize) + "px " + modeShort + _
         " | " + spdLabel + " | Music:" + __App_MusicLabel + " | SAUCE:" + sauceLabel + " | iCE:" + iceLabel
-    __App_TuiText 5, 16, LEFT$(summary, 71), __APP_COL_YELLOW, __APP_COL_BLUE
+    __App_TuiText 5, __APP_DROP_ROW + 2, LEFT$(summary, 71), __APP_COL_YELLOW, dropFill
 
     ' Action buttons
-    __App_TuiButton __APP_BTN_OPEN_COL, __APP_BTN_ROW, __APP_BTN_OPEN_CAPTION, focusItem = __APP_ITEM_BTN_OPEN
-    __App_TuiButton __APP_BTN_RESET_COL, __APP_BTN_ROW, __APP_BTN_RESET_CAPTION, focusItem = __APP_ITEM_BTN_RESET
-    __App_TuiButton __APP_BTN_HELP_COL, __APP_BTN_ROW, __APP_BTN_HELP_CAPTION, focusItem = __APP_ITEM_BTN_HELP
-    __App_TuiButton __APP_BTN_QUIT_COL, __APP_BTN_ROW, __APP_BTN_QUIT_CAPTION, focusItem = __APP_ITEM_BTN_QUIT
+    __App_TuiButton __APP_BTN_OPEN_COL, __APP_BTN_ROW, __APP_BTN_OPEN_CAPTION, focusItem = __APP_ITEM_BTN_OPEN, hoverItem = __APP_ITEM_BTN_OPEN, pressedItem = __APP_ITEM_BTN_OPEN
+    __App_TuiButton __APP_BTN_RESET_COL, __APP_BTN_ROW, __APP_BTN_RESET_CAPTION, focusItem = __APP_ITEM_BTN_RESET, hoverItem = __APP_ITEM_BTN_RESET, pressedItem = __APP_ITEM_BTN_RESET
+    __App_TuiButton __APP_BTN_HELP_COL, __APP_BTN_ROW, __APP_BTN_HELP_CAPTION, focusItem = __APP_ITEM_BTN_HELP, hoverItem = __APP_ITEM_BTN_HELP, pressedItem = __APP_ITEM_BTN_HELP
+    __App_TuiButton __APP_BTN_QUIT_COL, __APP_BTN_ROW, __APP_BTN_QUIT_CAPTION, focusItem = __APP_ITEM_BTN_QUIT, hoverItem = __APP_ITEM_BTN_QUIT, pressedItem = __APP_ITEM_BTN_QUIT
 
     ' Context hint box
     __App_TuiBox 3, 21, 75, 3, "Hint", _FALSE, __APP_COL_GRAY, __APP_COL_BLUE, _FALSE
@@ -1067,6 +1145,7 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
     DIM editCursorOn AS _BYTE: editCursorOn = _TRUE
     DIM lastBlinkTick AS _UNSIGNED _INTEGER64: lastBlinkTick = Time_GetMilliseconds
     DIM showHelp AS _BYTE: showHelp = _FALSE
+    DIM helpPressActive AS _BYTE: helpPressActive = _FALSE
     DIM dirty AS _BYTE: dirty = _TRUE
     DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_NONE
 
@@ -1078,7 +1157,17 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
     DIM prevMouseRow AS LONG: prevMouseRow = -1
     DIM prevMouseDown AS _BYTE: prevMouseDown = _FALSE
     DIM mouseCol AS LONG, mouseRow AS LONG, mouseWheel AS LONG
-    DIM clicked AS _BYTE, clickCol AS LONG, clickRow AS LONG
+    DIM downEvent AS _BYTE, downCol AS LONG, downRow AS LONG
+    DIM upEvent AS _BYTE, upCol AS LONG, upRow AS LONG
+    DIM pressActive AS _BYTE: pressActive = _FALSE
+    DIM pressItem AS LONG: pressItem = 0
+    DIM pressPart AS _UNSIGNED _BYTE: pressPart = __APP_PART_NONE
+    DIM hoverItem AS LONG: hoverItem = 0
+    DIM hoverPart AS _UNSIGNED _BYTE: hoverPart = __APP_PART_NONE
+    DIM shownPressItem AS LONG: shownPressItem = 0
+    DIM shownPressPart AS _UNSIGNED _BYTE: shownPressPart = __APP_PART_NONE
+    DIM prevHoverItem AS LONG: prevHoverItem = -1
+    DIM prevHoverPart AS _UNSIGNED _BYTE: prevHoverPart = __APP_PART_NONE
     DIM hitItem AS LONG, hitPart AS _UNSIGNED _BYTE
 
     DO
@@ -1088,15 +1177,20 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
         END IF
 
         mouseWheel = 0
-        clicked = _FALSE
+        downEvent = _FALSE
+        upEvent = _FALSE
         DO WHILE _MOUSEINPUT
             mouseCol = (_MOUSEX \ __APP_CELL_WIDTH) + 1
             mouseRow = (_MOUSEY \ __APP_CANVAS_FONT_DEFAULT) + 1
             DIM btnNow AS _BYTE: btnNow = _MOUSEBUTTON(1)
             IF btnNow _ANDALSO (NOT prevMouseDown) THEN
-                clicked = _TRUE
-                clickCol = mouseCol
-                clickRow = mouseRow
+                downEvent = _TRUE
+                downCol = mouseCol
+                downRow = mouseRow
+            ELSEIF (NOT btnNow) _ANDALSO prevMouseDown THEN
+                upEvent = _TRUE
+                upCol = mouseCol
+                upRow = mouseRow
             END IF
             prevMouseDown = btnNow
             mouseWheel = mouseWheel + _MOUSEWHEEL
@@ -1105,30 +1199,134 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
         DIM keyCode AS LONG: keyCode = _KEYHIT
         DIM shiftDown AS _BYTE: shiftDown = (_KEYDOWN(__APP_KEY_LSHIFT) _ORELSE _KEYDOWN(__APP_KEY_RSHIFT))
 
-        ' Help modal consumes clicks and keypresses
+        ' Help modal dismisses cleanly on keypress or complete click (down + up while Help is open)
         IF showHelp THEN
-            IF clicked _ORELSE keyCode > 0 THEN
+            IF keyCode > 0 THEN
                 showHelp = _FALSE
+                helpPressActive = _FALSE
+                dirty = _TRUE
+            ELSEIF downEvent THEN
+                helpPressActive = _TRUE
+            ELSEIF upEvent _ANDALSO helpPressActive THEN
+                showHelp = _FALSE
+                helpPressActive = _FALSE
                 dirty = _TRUE
             END IF
         ELSE
-            ' Mouse hover updates focus only when pointer actually moves
-            IF mouseCol <> prevMouseCol _ORELSE mouseRow <> prevMouseRow THEN
+            ' Mouse down captures the active hitbox without firing yet
+            IF downEvent THEN
+                __App_TuiHitTest downCol, downRow, hitItem, hitPart
+                IF isEditing _ANDALSO (hitItem <> focusItem _ORELSE hitPart <> __APP_PART_VALUE) THEN
+                    __App_TuiCommitEdit focusItem, editBuf
+                    isEditing = _FALSE
+                    dirty = _TRUE
+                END IF
+
+                IF hitItem >= 1 THEN
+                    pressActive = _TRUE
+                    pressItem = hitItem
+                    pressPart = hitPart
+                    IF hitItem <= __APP_ITEM_FOCUS_COUNT THEN focusItem = hitItem
+                ELSE
+                    pressActive = _FALSE
+                    pressItem = 0
+                    pressPart = __APP_PART_NONE
+                END IF
+                dirty = _TRUE
+            END IF
+
+            ' Track hover and pressed-inside feedback while moving or holding
+            IF mouseCol <> prevMouseCol _ORELSE mouseRow <> prevMouseRow _ORELSE downEvent _ORELSE upEvent THEN
                 prevMouseCol = mouseCol
                 prevMouseRow = mouseRow
                 __App_TuiHitTest mouseCol, mouseRow, hitItem, hitPart
-                IF hitItem >= 1 _ANDALSO hitItem <= __APP_ITEM_FOCUS_COUNT _ANDALSO hitItem <> focusItem THEN
-                    IF isEditing THEN
-                        __App_TuiCommitEdit focusItem, editBuf
-                        isEditing = _FALSE
+
+                IF pressActive THEN
+                    ' While captured, only show pressed state if pointer stays inside the captured hitbox
+                    hoverItem = 0
+                    hoverPart = __APP_PART_NONE
+                    IF hitItem = pressItem _ANDALSO hitPart = pressPart THEN
+                        shownPressItem = pressItem
+                        shownPressPart = pressPart
+                    ELSE
+                        shownPressItem = 0
+                        shownPressPart = __APP_PART_NONE
                     END IF
-                    focusItem = hitItem
                     dirty = _TRUE
+                ELSE
+                    hoverItem = hitItem
+                    hoverPart = hitPart
+                    shownPressItem = 0
+                    shownPressPart = __APP_PART_NONE
+                    IF hoverItem <> prevHoverItem _ORELSE hoverPart <> prevHoverPart THEN
+                        prevHoverItem = hoverItem
+                        prevHoverPart = hoverPart
+                        IF hoverItem >= 1 _ANDALSO hoverItem <= __APP_ITEM_FOCUS_COUNT _ANDALSO (NOT isEditing) THEN
+                            focusItem = hoverItem
+                        END IF
+                        dirty = _TRUE
+                    END IF
                 END IF
             END IF
 
+            ' Mouse up triggers action only when released inside the exact same hitbox as mouse down
+            IF upEvent THEN
+                IF pressActive THEN
+                    __App_TuiHitTest upCol, upRow, hitItem, hitPart
+                    IF hitItem = pressItem _ANDALSO hitPart = pressPart THEN
+                        SELECT CASE pressItem
+                            CASE 1 TO 12
+                                focusItem = pressItem
+                                IF pressPart = __APP_PART_LEFT THEN
+                                    __App_TuiStepItem pressItem, -1, shiftDown
+                                ELSEIF pressPart = __APP_PART_RIGHT THEN
+                                    __App_TuiStepItem pressItem, 1, shiftDown
+                                ELSEIF pressPart = __APP_PART_VALUE THEN
+                                    IF __App_TuiIsNumericItem(pressItem) THEN
+                                        isEditing = _TRUE
+                                        SELECT CASE pressItem
+                                            CASE __APP_ITEM_WIDTH: editBuf = _TOSTR$(__App_State.canvasCols)
+                                            CASE __APP_ITEM_HEIGHT: editBuf = _TOSTR$(__App_State.canvasRows)
+                                            CASE __APP_ITEM_SPEED: editBuf = _TOSTR$(__App_State.ansiCps)
+                                        END SELECT
+                                        editCursorOn = _TRUE
+                                        lastBlinkTick = Time_GetMilliseconds
+                                    ELSE
+                                        __App_TuiStepItem pressItem, 1, _FALSE
+                                    END IF
+                                END IF
+
+                            CASE __APP_ITEM_BTN_OPEN, __APP_ITEM_DROPZONE
+                                nextEvent = __APP_EVENT_LOAD
+
+                            CASE __APP_ITEM_BTN_RESET
+                                focusItem = __APP_ITEM_BTN_RESET
+                                __App_ResetDefaults
+
+                            CASE __APP_ITEM_BTN_HELP
+                                focusItem = __APP_ITEM_BTN_HELP
+                                showHelp = _TRUE
+                                helpPressActive = _FALSE
+
+                            CASE __APP_ITEM_BTN_QUIT
+                                nextEvent = __APP_EVENT_QUIT
+                        END SELECT
+                    END IF
+                END IF
+
+                pressActive = _FALSE
+                pressItem = 0
+                pressPart = __APP_PART_NONE
+                shownPressItem = 0
+                shownPressPart = __APP_PART_NONE
+                __App_TuiHitTest upCol, upRow, hoverItem, hoverPart
+                prevHoverItem = hoverItem
+                prevHoverPart = hoverPart
+                dirty = _TRUE
+            END IF
+
             ' Mouse wheel steps/cycles hovered or focused setting item
-            IF mouseWheel <> 0 THEN
+            IF mouseWheel <> 0 _ANDALSO (NOT pressActive) THEN
                 __App_TuiHitTest mouseCol, mouseRow, hitItem, hitPart
                 DIM wheelTarget AS LONG: wheelTarget = hitItem
                 IF wheelTarget < 1 _ORELSE wheelTarget > 12 THEN wheelTarget = focusItem
@@ -1145,56 +1343,6 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
                     END IF
                     dirty = _TRUE
                 END IF
-            END IF
-
-            ' Mouse left-click dispatch
-            IF clicked THEN
-                IF isEditing THEN
-                    __App_TuiCommitEdit focusItem, editBuf
-                    isEditing = _FALSE
-                    dirty = _TRUE
-                END IF
-
-                __App_TuiHitTest clickCol, clickRow, hitItem, hitPart
-                SELECT CASE hitItem
-                    CASE 1 TO 12
-                        focusItem = hitItem
-                        IF hitPart = __APP_PART_LEFT THEN
-                            __App_TuiStepItem hitItem, -1, shiftDown
-                        ELSEIF hitPart = __APP_PART_RIGHT THEN
-                            __App_TuiStepItem hitItem, 1, shiftDown
-                        ELSEIF hitPart = __APP_PART_VALUE THEN
-                            IF __App_TuiIsNumericItem(hitItem) THEN
-                                isEditing = _TRUE
-                                SELECT CASE hitItem
-                                    CASE __APP_ITEM_WIDTH: editBuf = _TOSTR$(__App_State.canvasCols)
-                                    CASE __APP_ITEM_HEIGHT: editBuf = _TOSTR$(__App_State.canvasRows)
-                                    CASE __APP_ITEM_SPEED: editBuf = _TOSTR$(__App_State.ansiCps)
-                                END SELECT
-                                editCursorOn = _TRUE
-                                lastBlinkTick = Time_GetMilliseconds
-                            ELSE
-                                __App_TuiStepItem hitItem, 1, _FALSE
-                            END IF
-                        END IF
-                        dirty = _TRUE
-
-                    CASE __APP_ITEM_BTN_OPEN, __APP_ITEM_DROPZONE
-                        nextEvent = __APP_EVENT_LOAD
-
-                    CASE __APP_ITEM_BTN_RESET
-                        focusItem = __APP_ITEM_BTN_RESET
-                        __App_ResetDefaults
-                        dirty = _TRUE
-
-                    CASE __APP_ITEM_BTN_HELP
-                        focusItem = __APP_ITEM_BTN_HELP
-                        showHelp = _TRUE
-                        dirty = _TRUE
-
-                    CASE __APP_ITEM_BTN_QUIT
-                        nextEvent = __APP_EVENT_QUIT
-                END SELECT
             END IF
 
             ' Keyboard dispatch
@@ -1249,6 +1397,7 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
 
                         CASE __APP_KEY_UPPER_H, __APP_KEY_LOWER_H, __APP_KEY_QUESTION
                             showHelp = _TRUE
+                            helpPressActive = _FALSE
                             dirty = _TRUE
 
                         CASE __APP_KEY_TAB
@@ -1335,6 +1484,7 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
                                     dirty = _TRUE
                                 CASE __APP_ITEM_BTN_HELP
                                     showHelp = _TRUE
+                                    helpPressActive = _FALSE
                                     dirty = _TRUE
                                 CASE __APP_ITEM_BTN_QUIT
                                     nextEvent = __APP_EVENT_QUIT
@@ -1369,7 +1519,7 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
         END IF
 
         IF dirty THEN
-            __App_TuiRenderMenu focusItem, isEditing, editBuf, editCursorOn, showHelp
+            __App_TuiRenderMenu focusItem, hoverItem, hoverPart, shownPressItem, shownPressPart, isEditing, editBuf, editCursorOn, showHelp
             _DISPLAY
             dirty = _FALSE
         END IF
