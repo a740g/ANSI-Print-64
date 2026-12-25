@@ -38,6 +38,10 @@ CONST ANSIPRINT_CURSOR_BLOCK~%% = 1~%%
 CONST ANSIPRINT_CURSOR_UNDERLINE~%% = 2~%%
 CONST ANSIPRINT_CURSOR_BAR~%% = 3~%%
 
+' Line-wrap modes
+CONST ANSIPRINT_WRAP_AUTO~%% = 0~%%
+CONST ANSIPRINT_WRAP_VT100~%% = 1~%%
+
 ' Internal initial capacities
 CONST __ANSIPRINT_INIT_ARGS& = 16&
 CONST __ANSIPRINT_INIT_SCROLL_ROWS& = 64&
@@ -101,6 +105,7 @@ TYPE ANSIPrint
     scrollTop AS LONG
     scrollBottom AS LONG
     autoWrap AS _BYTE
+    wrapMode AS _UNSIGNED _BYTE
     iceColors AS _BYTE
     musicEnabled AS _BYTE
     cursorVisible AS _BYTE
@@ -195,6 +200,11 @@ DECLARE SUB ANSIPrint_SetCursorBlink (emu AS ANSIPrint, enabled AS _BYTE)
 ''' @param emu ANSI emulator instance to configure.
 ''' @param enabled _TRUE to wrap at the right margin (default), _FALSE to clamp at the last column.
 DECLARE SUB ANSIPrint_SetAutoWrap (emu AS ANSIPrint, enabled AS _BYTE)
+
+''' @brief Selects right-margin wrap semantics (DOS/ANSI.SYS-compatible AUTO vs. strict VT100 deferred).
+''' @param emu ANSI emulator instance to configure.
+''' @param mode ANSIPRINT_WRAP_AUTO (default) or ANSIPRINT_WRAP_VT100.
+DECLARE SUB ANSIPrint_SetWrapMode (emu AS ANSIPrint, mode AS _UNSIGNED _BYTE)
 
 ''' @brief Sets the cursor shape used when rendering (DECSCUSR).
 ''' @param emu ANSI emulator instance to configure.

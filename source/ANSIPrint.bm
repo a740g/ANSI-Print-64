@@ -273,7 +273,7 @@ END SUB
 SUB __ANSIPrint_RestoreState (emu AS ANSIPrint, stateIn AS __ANSIPrint_CursorState)
     emu.cursorCol = _CLAMP(stateIn.col, 1, emu.cols)
     emu.cursorRow = _CLAMP(stateIn.row, 1, emu.rows)
-    emu.pendingWrap = _FALSE
+    emu.pendingWrap = stateIn.pendingWrap
     emu.fgMode = stateIn.fgMode
     emu.bgMode = stateIn.bgMode
     emu.attrs = stateIn.attrs
@@ -424,6 +424,20 @@ SUB __ANSIPrint_LineFeed (emu AS ANSIPrint)
         emu.cursorRow = emu.cursorRow + 1
     END IF
     emu.cursorDirty = _TRUE
+END SUB
+
+''' @brief Advances pendingWrap to the next line in ANSIPRINT_WRAP_AUTO mode before relative cursor ops.
+''' @param emu ANSI emulator instance.
+SUB __ANSIPrint_FlushPendingWrap (emu AS ANSIPrint)
+    IF emu.pendingWrap THEN
+        IF emu.autoWrap _ANDALSO emu.wrapMode = ANSIPRINT_WRAP_AUTO THEN
+            emu.pendingWrap = _FALSE
+            emu.cursorCol = 1
+            __ANSIPrint_LineFeed emu
+        ELSE
+            emu.pendingWrap = _FALSE
+        END IF
+    END IF
 END SUB
 
 ''' @brief Writes a single literal CP437 byte at the cursor using deferred wrap (pendingWrap).
@@ -991,7 +1005,7 @@ FUNCTION __ANSIPrint_HandleCSI (emu AS ANSIPrint, finalByte AS _UNSIGNED _BYTE) 
 
     SELECT CASE finalByte
         CASE __ANSIPRINT_CSI_CUU
-            emu.pendingWrap = _FALSE
+            __ANSIPrint_FlushPendingWrap emu
             n = __ANSIPrint_GetArg(emu, 1, 1)
             DIM minRow AS LONG: minRow = 1
             IF emu.cursorRow >= emu.scrollTop THEN minRow = emu.scrollTop
@@ -999,7 +1013,7 @@ FUNCTION __ANSIPrint_HandleCSI (emu AS ANSIPrint, finalByte AS _UNSIGNED _BYTE) 
             emu.cursorDirty = _TRUE
 
         CASE __ANSIPRINT_CSI_CUD, __ANSIPRINT_CSI_VPR
-            emu.pendingWrap = _FALSE
+            __ANSIPrint_FlushPendingWrap emu
             n = __ANSIPrint_GetArg(emu, 1, 1)
             DIM maxRow AS LONG: maxRow = emu.rows
             IF emu.cursorRow <= emu.scrollBottom THEN maxRow = emu.scrollBottom
@@ -1007,26 +1021,26 @@ FUNCTION __ANSIPrint_HandleCSI (emu AS ANSIPrint, finalByte AS _UNSIGNED _BYTE) 
             emu.cursorDirty = _TRUE
 
         CASE __ANSIPRINT_CSI_CUF, __ANSIPRINT_CSI_HPR
-            emu.pendingWrap = _FALSE
+            __ANSIPrint_FlushPendingWrap emu
             n = __ANSIPrint_GetArg(emu, 1, 1)
             IF n >= emu.cols - emu.cursorCol THEN emu.cursorCol = emu.cols ELSE emu.cursorCol = emu.cursorCol + n
             emu.cursorDirty = _TRUE
 
         CASE __ANSIPRINT_CSI_CUB
-            emu.pendingWrap = _FALSE
+            __ANSIPrint_FlushPendingWrap emu
             n = __ANSIPrint_GetArg(emu, 1, 1)
             IF n >= emu.cursorCol THEN emu.cursorCol = 1 ELSE emu.cursorCol = emu.cursorCol - n
             emu.cursorDirty = _TRUE
 
         CASE __ANSIPRINT_CSI_CNL
-            emu.pendingWrap = _FALSE
+            __ANSIPrint_FlushPendingWrap emu
             n = __ANSIPrint_GetArg(emu, 1, 1)
             IF n >= emu.rows - emu.cursorRow THEN emu.cursorRow = emu.rows ELSE emu.cursorRow = emu.cursorRow + n
             emu.cursorCol = 1
             emu.cursorDirty = _TRUE
 
         CASE __ANSIPRINT_CSI_CPL
-            emu.pendingWrap = _FALSE
+            __ANSIPrint_FlushPendingWrap emu
             n = __ANSIPrint_GetArg(emu, 1, 1)
             IF n >= emu.cursorRow THEN emu.cursorRow = 1 ELSE emu.cursorRow = emu.cursorRow - n
             emu.cursorCol = 1
@@ -1109,6 +1123,9 @@ FUNCTION __ANSIPrint_HandleCSI (emu AS ANSIPrint, finalByte AS _UNSIGNED _BYTE) 
                 CASE 2
                     __ANSIPrint_FillCells emu, 1, emu.cols * emu.rows, eraseCell
                     __ANSIPrint_MarkRowsDirty emu, 1, emu.rows
+                    emu.cursorCol = 1
+                    emu.cursorRow = 1
+                    emu.cursorDirty = _TRUE
                 CASE 3
                     __ANSIPrint_FillCells emu, 1, emu.cols * emu.rows, eraseCell
                     emu.scrollRowCount = 0
@@ -1217,6 +1234,7 @@ FUNCTION __ANSIPrint_HandleCSI (emu AS ANSIPrint, finalByte AS _UNSIGNED _BYTE) 
 
         CASE __ANSIPRINT_CSI_SCP
             IF emu.argIndex = 0 THEN
+                IF emu.wrapMode = ANSIPRINT_WRAP_AUTO THEN __ANSIPrint_FlushPendingWrap emu
                 emu.scoCol = emu.cursorCol
                 emu.scoRow = emu.cursorRow
                 emu.scoPendingWrap = emu.pendingWrap
@@ -1226,7 +1244,7 @@ FUNCTION __ANSIPrint_HandleCSI (emu AS ANSIPrint, finalByte AS _UNSIGNED _BYTE) 
             IF emu.argIndex = 0 THEN
                 emu.cursorCol = _CLAMP(emu.scoCol, 1, emu.cols)
                 emu.cursorRow = _CLAMP(emu.scoRow, 1, emu.rows)
-                emu.pendingWrap = _FALSE
+                emu.pendingWrap = emu.scoPendingWrap
                 emu.cursorDirty = _TRUE
             END IF
 
@@ -1432,6 +1450,7 @@ SUB ANSIPrint_Create (emu AS ANSIPrint, cols AS LONG, rows AS LONG)
 
     emu.iceColors = _TRUE
     emu.musicEnabled = _TRUE
+    emu.wrapMode = ANSIPRINT_WRAP_AUTO
     emu.cursorVisible = _TRUE
     emu.cursorBlink = _TRUE
     emu.cursorShape = ANSIPRINT_CURSOR_DEFAULT
@@ -1656,6 +1675,17 @@ SUB ANSIPrint_SetAutoWrap (emu AS ANSIPrint, enabled AS _BYTE)
     emu.autoWrap = (enabled <> 0)
 END SUB
 
+''' @brief Selects right-margin wrap semantics (DOS/ANSI.SYS-compatible AUTO vs. strict VT100 deferred).
+''' @param emu ANSI emulator instance to configure.
+''' @param mode ANSIPRINT_WRAP_AUTO (default) or ANSIPRINT_WRAP_VT100.
+SUB ANSIPrint_SetWrapMode (emu AS ANSIPrint, mode AS _UNSIGNED _BYTE)
+    IF mode = ANSIPRINT_WRAP_VT100 THEN
+        emu.wrapMode = ANSIPRINT_WRAP_VT100
+    ELSE
+        emu.wrapMode = ANSIPRINT_WRAP_AUTO
+    END IF
+END SUB
+
 ''' @brief Sets the cursor shape used when rendering (DECSCUSR).
 ''' @param emu ANSI emulator instance to configure.
 ''' @param shape One of the ANSIPRINT_CURSOR_* constants (invalid values default to ANSIPRINT_CURSOR_DEFAULT).
@@ -1741,7 +1771,6 @@ FUNCTION ANSIPrint_WriteByte (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _BYTE
                         emu.cursorDirty = _TRUE
 
                     CASE _ASC_ESC
-                        emu.pendingWrap = _FALSE
                         emu.parserState = __ANSIPRINT_ST_BEGIN
 
                     CASE ELSE
@@ -1799,6 +1828,7 @@ FUNCTION ANSIPrint_WriteByte (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _BYTE
                         emu.parserState = __ANSIPRINT_ST_TEXT
 
                     CASE __ANSIPRINT_ESC_DECSC
+                        IF emu.wrapMode = ANSIPRINT_WRAP_AUTO THEN __ANSIPrint_FlushPendingWrap emu
                         __ANSIPrint_SaveState emu, emu.decState
                         emu.parserState = __ANSIPRINT_ST_TEXT
 
@@ -2063,16 +2093,16 @@ SUB ANSIPrint_Render (emu AS ANSIPrint, targetImage AS LONG, viewLeftCol AS LONG
     DIM viewCols AS LONG, viewRows AS LONG
     DIM charW AS LONG, charH AS LONG
     IF isTextMode THEN
-        viewCols = _WIDTH
-        viewRows = _HEIGHT
+        viewCols = _WIDTH(targetImage)
+        viewRows = _HEIGHT(targetImage)
     ELSE
         charW = _FONTWIDTH
         IF charW <= 0 THEN charW = _PRINTWIDTH("W")
         IF charW <= 0 THEN charW = 8
         charH = _FONTHEIGHT
         IF charH <= 0 THEN charH = 16
-        viewCols = _WIDTH \ charW
-        viewRows = _HEIGHT \ charH
+        viewCols = _WIDTH(targetImage) \ charW
+        viewRows = _HEIGHT(targetImage) \ charH
     END IF
 
     IF targetImage <> emu.lastTargetImage _ORELSE viewLeftCol <> emu.lastViewLeft _ORELSE viewTopRow <> emu.lastViewTop THEN

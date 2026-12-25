@@ -43,6 +43,10 @@ CONST ANSIPRINT_CURSOR_DEFAULT~%%   = 0~%%
 CONST ANSIPRINT_CURSOR_BLOCK~%%     = 1~%%
 CONST ANSIPRINT_CURSOR_UNDERLINE~%% = 2~%%
 CONST ANSIPRINT_CURSOR_BAR~%%       = 3~%%
+
+' Line-wrap modes
+CONST ANSIPRINT_WRAP_AUTO~%%        = 0~%% ' DOS/ANSI.SYS-compatible relative moves + CRLF suppression
+CONST ANSIPRINT_WRAP_VT100~%%       = 1~%% ' Strict VT100/xterm deferred wrap
 ```
 
 ### Types
@@ -67,6 +71,7 @@ DECLARE SUB ANSIPrint_SetMusicEnabled (emu AS ANSIPrint, enabled AS _BYTE)
 DECLARE SUB ANSIPrint_SetCursorVisible (emu AS ANSIPrint, isVisible AS _BYTE)
 DECLARE SUB ANSIPrint_SetCursorBlink (emu AS ANSIPrint, enabled AS _BYTE)
 DECLARE SUB ANSIPrint_SetAutoWrap (emu AS ANSIPrint, enabled AS _BYTE)
+DECLARE SUB ANSIPrint_SetWrapMode (emu AS ANSIPrint, mode AS _UNSIGNED _BYTE)
 DECLARE SUB ANSIPrint_SetCursorShape (emu AS ANSIPrint, shape AS _UNSIGNED _BYTE)
 DECLARE SUB ANSIPrint_SetScrollbackLimit (emu AS ANSIPrint, maxRows AS LONG)
 

@@ -216,6 +216,28 @@ ANSIPrint_Clear wEmu
 ok = ANSIPrint_Write(wEmu, STRING$(80, "A") + "B")
 TEST_CHECK ANSIPrint_GetCursorRow(wEmu) = 2 _ANDALSO ANSIPrint_GetCursorColumn(wEmu) = 2, "80-col + B wraps to (2,2)"
 
+' 80 chars + SGR color change + B wraps cleanly to (1, 2) without overwriting col 80
+ANSIPrint_Clear wEmu
+ok = ANSIPrint_Write(wEmu, STRING$(80, "A") + _CHR_ESC + "[31mB")
+ANSIPrint_GetCell wEmu, 80, 1, wCell
+TEST_CHECK wCell.ch = ASC("A"), "SGR after col 80 preserves col 80 cell"
+ANSIPrint_GetCell wEmu, 1, 2, wCell
+TEST_CHECK wCell.ch = ASC("B") _ANDALSO wCell.fgColor = 1, "SGR after col 80 wraps B to (1,2) in red"
+
+' AUTO wrap flushes pendingWrap before relative CSI cursor moves (DOS ANSI.SYS compatibility)
+ANSIPrint_Clear wEmu
+ok = ANSIPrint_Write(wEmu, STRING$(80, "A") + _CHR_ESC + "[3CX")
+ANSIPrint_GetCell wEmu, 4, 2, wCell
+TEST_CHECK wCell.ch = ASC("X"), "AUTO wrap flushes pendingWrap before CUF"
+
+' Strict VT100 wrap cancels pendingWrap on CUF and preserves on SCP
+ANSIPrint_SetWrapMode wEmu, ANSIPRINT_WRAP_VT100
+ANSIPrint_Clear wEmu
+ok = ANSIPrint_Write(wEmu, STRING$(80, "A") + _CHR_ESC + "[3CY")
+ANSIPrint_GetCell wEmu, 80, 1, wCell
+TEST_CHECK wCell.ch = ASC("Y"), "VT100 wrap mode keeps CUF at col 80"
+ANSIPrint_SetWrapMode wEmu, ANSIPRINT_WRAP_AUTO
+
 ' autoWrap off clamps at col 80
 ANSIPrint_Clear wEmu
 ok = ANSIPrint_Write(wEmu, _CHR_ESC + "[1;79H" + _CHR_ESC + "[?7lABC")
@@ -522,7 +544,7 @@ TEST_CASE_END
 ' Real demo files regression test (silent)
 '-----------------------------------------------------------------------------------------------------------------------
 TEST_CASE_BEGIN "Real demo files parse and render without error"
-DIM demoNames(1 TO 8) AS STRING
+DIM demoNames(1 TO 15) AS STRING
 demoNames(1) = "STARACID.MUS.ANS"
 demoNames(2) = "BCACID7.ANS"
 demoNames(3) = "DEATHLES.ANS"
@@ -531,9 +553,16 @@ demoNames(5) = "mfs-pingstruik.ans"
 demoNames(6) = "ndh-Cat.ans"
 demoNames(7) = "JD-DSOC2.ANS"
 demoNames(8) = "aa-fldontcare.ans"
+demoNames(9) = "LD-DRON2.ANS"
+demoNames(10) = "RO-USTA3.ANS"
+demoNames(11) = "RO-USTA4.ANS"
+demoNames(12) = "SAVAGE2.ANS"
+demoNames(13) = "DOOM.ANS"
+demoNames(14) = "TSCACID1.ANS"
+demoNames(15) = "RHCP2.ANS"
 
 DIM dIdx AS LONG
-FOR dIdx = 1 TO 8
+FOR dIdx = 1 TO 15
     DIM demoPath AS STRING: demoPath = "../demos/" + demoNames(dIdx)
     TEST_CHECK _FILEEXISTS(demoPath), "demo exists: " + demoNames(dIdx)
     IF _FILEEXISTS(demoPath) THEN
