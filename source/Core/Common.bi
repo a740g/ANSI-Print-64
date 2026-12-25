@@ -25,15 +25,3 @@ $IF TOOLBOX64_STRICT = DEFINED AND TOOLBOX64_STRICT = TRUE THEN
     ' Start array lower bound from 1. If 0 is required, then use the syntax [RE]DIM (0 To {X}) AS {TYPE}.
     OPTION BASE 1
 $END IF
-
-' Some of the types below do not have a "home" yet and should be moved to appropriate files later
-TYPE Vector3f
-    x AS SINGLE
-    y AS SINGLE
-    z AS SINGLE
-END TYPE
-
-DECLARE LIBRARY "Common"
-    FUNCTION Compiler_GetFunctionName$
-    FUNCTION Compiler_GetPrettyFunctionName$
-END DECLARE

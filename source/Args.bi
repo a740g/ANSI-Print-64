@@ -87,9 +87,3 @@ FUNCTION Args_GetArgumentIndex& (argName AS STRING)
 
     Args_GetArgumentIndex = -1
 END FUNCTION
-
-''' @brief Returns the running executable's path name.
-''' @return The executable's path name.
-FUNCTION Args_GetExecutablePathName$
-    Args_GetExecutablePathName = COMMAND$(0)
-END FUNCTION

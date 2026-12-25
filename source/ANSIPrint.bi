@@ -14,8 +14,7 @@ $INCLUDEONCE
 
 '$INCLUDE:'Core/Common.bi'
 '$INCLUDE:'Core/Types.bi'
-'$INCLUDE:'Resource/SAUCE.bi'
-'$INCLUDE:'Math/Vector2i.bi'
+'$INCLUDE:'SAUCE.bi'
 
 ' ANSI constants
 CONST ANSI_ESC_DECSC = 55 ' Save Cursor Position in Memory
@@ -64,6 +63,19 @@ CONST __ANSI_DEFAULT_COLOR_FOREGROUND = 7
 CONST __ANSI_DEFAULT_COLOR_BACKGROUND = 0
 CONST __ANSI_ARG_COUNT = 10 ' number of argument slots that we'll start with
 
+' This matches the QB64 BGRA 32-bit style color for little endian systems
+TYPE BGRAType
+    b AS _UNSIGNED _BYTE
+    g AS _UNSIGNED _BYTE
+    r AS _UNSIGNED _BYTE
+    a AS _UNSIGNED _BYTE
+END TYPE
+
+TYPE Vector2i
+    x AS LONG
+    y AS LONG
+END TYPE
+
 TYPE __ANSIEmulatorType
     isInitialized AS LONG ' was the library initialized?
     state AS LONG ' the current parser state
@@ -78,14 +90,6 @@ TYPE __ANSIEmulatorType
     lastChar AS _UNSIGNED _BYTE ' last character rendered
     lastCharX AS LONG ' the x position of the last "printed" character
     CPS AS LONG ' characters / second
-END TYPE
-
-' This matches the QB64 BGRA 32-bit style color for little endian systems
-TYPE BGRAType
-    b AS _UNSIGNED _BYTE
-    g AS _UNSIGNED _BYTE
-    r AS _UNSIGNED _BYTE
-    a AS _UNSIGNED _BYTE
 END TYPE
 
 DIM __ANSIEmu AS __ANSIEmulatorType ' emulator state

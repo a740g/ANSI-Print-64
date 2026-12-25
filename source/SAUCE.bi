@@ -7,10 +7,13 @@
 
 $INCLUDEONCE
 
-'$INCLUDE:'../Core/Common.bi'
-'$INCLUDE:'../Core/Types.bi'
-'$INCLUDE:'../Core/PointerOps.bi'
-'$INCLUDE:'../Core/String.bi'
+OPTION _EXPLICIT
+
+'$INCLUDE:'Core/Common.bi'
+'$INCLUDE:'Core/Types.bi'
+'$INCLUDE:'Core/PointerOps.bi'
+'$INCLUDE:'String.bi'
+'$INCLUDE:'Asc.bi'
 
 CONST __SAUCE_RECORD_SIZE~%% = 128~%%
 CONST __SAUCE_COMMENT_SIZE~%% = 64~%%
@@ -338,14 +341,14 @@ SUB SAUCE_SetDate (sauce AS SAUCEType, dateString AS STRING)
     IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
 
     ' Do some validation
-    IF String_IsDigit(ASC(dateString, 1)) THEN
-        IF String_IsDigit(ASC(dateString, 2)) THEN
-            IF String_IsDigit(ASC(dateString, 3)) THEN
-                IF String_IsDigit(ASC(dateString, 4)) THEN
-                    IF String_IsDigit(ASC(dateString, 5)) THEN
-                        IF String_IsDigit(ASC(dateString, 6)) THEN
-                            IF String_IsDigit(ASC(dateString, 7)) THEN
-                                IF String_IsDigit(ASC(dateString, 8)) THEN
+    IF Asc_IsDecimalDigit(ASC(dateString, 1)) THEN
+        IF Asc_IsDecimalDigit(ASC(dateString, 2)) THEN
+            IF Asc_IsDecimalDigit(ASC(dateString, 3)) THEN
+                IF Asc_IsDecimalDigit(ASC(dateString, 4)) THEN
+                    IF Asc_IsDecimalDigit(ASC(dateString, 5)) THEN
+                        IF Asc_IsDecimalDigit(ASC(dateString, 6)) THEN
+                            IF Asc_IsDecimalDigit(ASC(dateString, 7)) THEN
+                                IF Asc_IsDecimalDigit(ASC(dateString, 8)) THEN
                                     sauce.record.date = dateString
                                     EXIT SUB
                                 END IF
@@ -515,7 +518,7 @@ FUNCTION SAUCE_GetTypeInfoString$ (sauce AS SAUCEType)
     ' Initialze the sauce record if needed
     IF sauce.record.id <> __SAUCE_ID THEN SAUCE_Initialize sauce
 
-    SAUCE_GetTypeInfoString = String_ToBStr(sauce.record.tInfoS)
+    SAUCE_GetTypeInfoString = String_ConvertToBStr(sauce.record.tInfoS)
 END FUNCTION
 
 

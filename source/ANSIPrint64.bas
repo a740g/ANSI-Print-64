@@ -25,13 +25,10 @@ $RESIZE:SMOOTH
 
 $COLOR:32
 
-'$INCLUDE:'Core/String.bi'
-'$INCLUDE:'Math/Math.bi'
-'$INCLUDE:'Math/Vector2i.bi'
-'$INCLUDE:'FS/Pathname.bi'
+'$INCLUDE:'Asc.bm'
+'$INCLUDE:'String.bm'
+'$INCLUDE:'Pathname.bm'
 '$INCLUDE:'Args.bi'
-'$INCLUDE:'IO/InputManager.bi'
-'$INCLUDE:'Resource/Resource.bi'
 '$INCLUDE:'ANSIPrint.bi'
 
 CONST APP_NAME = "ANSI Print 64"
@@ -53,6 +50,13 @@ CONST EVENT_CMDS = 2 ' process command line
 CONST EVENT_LOAD = 3 ' user want to load files
 CONST EVENT_DROP = 4 ' user dropped files
 CONST EVENT_DRAW = 5 ' draw next art
+
+CONST KEY_PLUS& = _ASC_PLUS
+CONST KEY_MINUS& = _ASC_MINUS
+CONST KEY_EQUAL& = _ASC_EQUAL
+CONST KEY_UPPER_F& = ASC_UPPER_F
+CONST KEY_UNDERSCORE& = _ASC_UNDERSCORE
+CONST KEY_LOWER_F& = ASC_LOWER_F
 
 DIM SHARED Canvas AS LONG ' a handle to the canvas image
 DIM SHARED CanvasSize AS Vector2i ' the width and height of our canvas in characters
@@ -76,13 +80,28 @@ END SUB
 
 ' Welcome screen loop
 FUNCTION OnWelcomeScreen%%
+    const DATA_ANSIPRINT_ANS_3547 = _
+        "eNqsVkWiGzEMvUdRq3IbmklhNp8c5nym6ao732BOWvJVKjmKfqL6O6iAMY8y9PSmbOHpTSWrpfb305ta" + _
+        "zf7eZ3n4Of6v2YjHVZtTP/efHAv4QzNUSy0vBAtl1xlcUzFTCW4BCrjFT4mQCiQqCPnWc7/J31KDq7gA" + _
+        "vDCTA6zLD2NUwpR7GrhFOvoJtgXhvsXJ18hMjZ+lPr/8j2j6u+/44eNUwjSHJ2/YJwakwukSoc7BxVVB" + _
+        "hH55YekN/SxMRRy4F9DHbU5uiCQv4YeQiJNI/AA/aJZaLAyb98gSTYZJ0qyWZEnFbn5cZQiRMEQlSxK7" + _
+        "xv5woLH6HwoiRbhxFgXtd5Sz5LMVoUnZ/tKFCItbyr67NbuiVZTxYiEsYlN2TZxmyXyV/yFWgkt2NpfS" + _
+        "HMNb8Edlo4INTsryJ6r5+mfbP+udtj9OTc8cn0Kj3TPTBXDtYT35WjtnxjrXL+1U5IiauBQlRHSIFA3P" + _
+        "80tJysXKTI/jSQ7M5SmUYHzWPhVYwQyRiR1xE/Xyy4+1g93iZCgcR9kD5BQJzAJRpQ9E2tkofsTDawwH" + _
+        "p9Ay7WZrITzenNg3lfpbFqBNaBsxFztE6M+lSJhrS3APB6TjA1LiBAk0GOLZCEpwMrwYwOFkMryIB3p8" + _
+        "ODg/nEqkBP8QZzWlPLV6OSAdSXVxHwEj+rDYIVsRF5AV1xVSxv90MNSeadBZO6GYNsj1on1y2grH6nWz" + _
+        "KW1EO4l78eUCQe9w6IogJcZtcFt0S5pElL6yStYc9fviYzzbiRmcmAlMR8achK4C9TStLRy4LJ/1u80f" + _
+        "LLQRsRIvplXEm7BrEU4J0cVETpNFOFNkpWdFx3FV/o2qfRWk9qmUs7+vX4inQnFpcrZCYolCYlGJogLJ" + _
+        "INgx1NnVwMDRL9gzoCgzr0TBJTU3H6vKRHMTg3Q0MZ/8vNTw/Jw0ZDEjAyNjA3Mjc1FeBgZGxgAGCQYQ" + _
+        "YGT2dPJVCHN3ZEAFAJ80q0I="
+    CONST SIZE_ANSIPRINT_ANS_3547& = 3547&
+
     ' Allocate and setup the welcome screen
     DIM AS LONG img: img = _NEWIMAGE(80 * 8, 16 * 25, 32)
     SCREEN img
 
     ' Load the ANSI art data
-    RESTORE Data_ANSIPrint_ans_3547
-    DIM AS STRING buffer: buffer = Resource_LoadBase64Data
+    DIM AS STRING buffer: buffer = _INFLATE$(_BASE64DECODE$(DATA_ANSIPRINT_ANS_3547), SIZE_ANSIPRINT_ANS_3547&)
 
     ' Render the ANSI art
     ANSI_Print buffer
@@ -144,22 +163,6 @@ FUNCTION OnWelcomeScreen%%
     _FREEIMAGE img
 
     OnWelcomeScreen = e
-
-    Data_ANSIPrint_ans_3547:
-    DATA 3547,984,-1
-    DATA eNqsVkWiGzEMvUdRq3IbmklhNp8c5nym6ao732BOWvJVKjmKfqL6O6iAMY8y9PSmbOHpTSWrpfb305ta
-    DATA zf7eZ3n4Of6v2YjHVZtTP/efHAv4QzNUSy0vBAtl1xlcUzFTCW4BCrjFT4mQCiQqCPnWc7/J31KDq7gA
-    DATA vDCTA6zLD2NUwpR7GrhFOvoJtgXhvsXJ18hMjZ+lPr/8j2j6u+/44eNUwjSHJ2/YJwakwukSoc7BxVVB
-    DATA hH55YekN/SxMRRy4F9DHbU5uiCQv4YeQiJNI/AA/aJZaLAyb98gSTYZJ0qyWZEnFbn5cZQiRMEQlSxK7
-    DATA xv5woLH6HwoiRbhxFgXtd5Sz5LMVoUnZ/tKFCItbyr67NbuiVZTxYiEsYlN2TZxmyXyV/yFWgkt2NpfS
-    DATA HMNb8Edlo4INTsryJ6r5+mfbP+udtj9OTc8cn0Kj3TPTBXDtYT35WjtnxjrXL+1U5IiauBQlRHSIFA3P
-    DATA 80tJysXKTI/jSQ7M5SmUYHzWPhVYwQyRiR1xE/Xyy4+1g93iZCgcR9kD5BQJzAJRpQ9E2tkofsTDawwH
-    DATA p9Ay7WZrITzenNg3lfpbFqBNaBsxFztE6M+lSJhrS3APB6TjA1LiBAk0GOLZCEpwMrwYwOFkMryIB3p8
-    DATA ODg/nEqkBP8QZzWlPLV6OSAdSXVxHwEj+rDYIVsRF5AV1xVSxv90MNSeadBZO6GYNsj1on1y2grH6nWz
-    DATA KW1EO4l78eUCQe9w6IogJcZtcFt0S5pElL6yStYc9fviYzzbiRmcmAlMR8achK4C9TStLRy4LJ/1u80f
-    DATA LLQRsRIvplXEm7BrEU4J0cVETpNFOFNkpWdFx3FV/o2qfRWk9qmUs7+vX4inQnFpcrZCYolCYlGJogLJ
-    DATA INgx1NnVwMDRL9gzoCgzr0TBJTU3H6vKRHMTg3Q0MZ/8vNTw/Jw0ZDEjAyNjA3Mjc1FeBgZGxgAGCQYQ
-    DATA YGT2dPJVCHN3ZEAFAJ80q0I=
 END FUNCTION
 
 ' Initializes, loads and renders an ANSI file
@@ -248,11 +251,11 @@ FUNCTION OnCommandLine%%
 
                 CASE "w", "width"
                     argIndex = argIndex + 1 ' value at next index
-                    CanvasSize.x = Math_ClampLong(VAL(COMMAND$(argIndex)), CANVAS_WIDTH_MIN, CANVAS_WIDTH_MAX)
+                    CanvasSize.x = _CLAMP(VAL(COMMAND$(argIndex)), CANVAS_WIDTH_MIN, CANVAS_WIDTH_MAX)
 
                 CASE "h", "height"
                     argIndex = argIndex + 1 ' value at next index
-                    CanvasSize.y = Math_ClampLong(VAL(COMMAND$(argIndex)), CANVAS_HEIGHT_MIN, CANVAS_HEIGHT_MAX)
+                    CanvasSize.y = _CLAMP(VAL(COMMAND$(argIndex)), CANVAS_HEIGHT_MIN, CANVAS_HEIGHT_MAX)
 
                 CASE "f", "fontheight"
                     argIndex = argIndex + 1 ' value at next index
@@ -261,7 +264,7 @@ FUNCTION OnCommandLine%%
 
                 CASE "s", "speed"
                     argIndex = argIndex + 1 ' value at next index
-                    ANSICPS = Math_ClampLong(VAL(COMMAND$(argIndex)), ANSI_CPS_MIN, ANSI_CPS_MAX)
+                    ANSICPS = _CLAMP(VAL(COMMAND$(argIndex)), ANSI_CPS_MIN, ANSI_CPS_MAX)
 
                 CASE ELSE ' probably a file name
                     e = DoFileDraw(COMMAND$(argIndex))
