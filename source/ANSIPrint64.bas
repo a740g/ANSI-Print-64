@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=5,1,0,0
-$VERSIONINFO:PRODUCTVERSION#=5,1,0,0
+$VERSIONINFO:FILEVERSION#=6,0,0,0
+$VERSIONINFO:PRODUCTVERSION#=6,0,0,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -34,7 +34,7 @@ $COLOR:32
 '$INCLUDE:'Time.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
-CONST __APP_VERSION_TEXT = "v5.1.0"
+CONST __APP_VERSION_TEXT = "v6.0.0"
 CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
 CONST __APP_UI_HEIGHT_MAX& = 999&
@@ -1615,8 +1615,8 @@ FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
     DIM fontSize AS LONG: fontSize = __App_State.canvasFontSize
     DIM iceColors AS _BYTE: iceColors = __App_State.iceColors
 
-    IF __App_State.useSauce _ANDALSO SAUCE_IsPresent(artBuffer) THEN
-        DIM sauceData AS SAUCE: SAUCE_Read artBuffer, sauceData
+    DIM sauceData AS SAUCE
+    IF __App_State.useSauce _ANDALSO SAUCE_Read(artBuffer, sauceData) THEN
         artCols = ANSIPrint_GetSauceWidth(sauceData)
         artRows = ANSIPrint_GetSauceHeight(sauceData)
         fontSize = ANSIPrint_GetSauceFontHeight(sauceData)

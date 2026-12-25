@@ -135,11 +135,11 @@ Primary type: `SAUCE` (contains fixed 128-byte `record AS __SAUCE_Record` and `c
 DECLARE FUNCTION SAUCE_IsPresent (buffer AS STRING) AS _BYTE
 DECLARE SUB SAUCE_Remove (buffer AS STRING)
 DECLARE SUB SAUCE_Initialize (sauceData AS SAUCE)
-DECLARE SUB SAUCE_Read (buffer AS STRING, sauceData AS SAUCE)
+DECLARE FUNCTION SAUCE_Read (buffer AS STRING, sauceData AS SAUCE) AS _BYTE
 DECLARE SUB SAUCE_Write (sauceData AS SAUCE, buffer AS STRING)
 
 ' Metadata getters and setters
-DECLARE FUNCTION SAUCE_GetVersion (sauceData AS SAUCE) AS _UNSIGNED INTEGER
+DECLARE FUNCTION SAUCE_GetVersion (sauceData AS SAUCE) AS STRING
 DECLARE FUNCTION SAUCE_GetTitle (sauceData AS SAUCE) AS STRING
 DECLARE SUB SAUCE_SetTitle (sauceData AS SAUCE, caption AS STRING)
 DECLARE FUNCTION SAUCE_GetAuthor (sauceData AS SAUCE) AS STRING
@@ -162,9 +162,16 @@ DECLARE FUNCTION SAUCE_GetTypeInfoString (sauceData AS SAUCE) AS STRING
 DECLARE SUB SAUCE_SetTypeInfoString (sauceData AS SAUCE, typeInfo AS STRING)
 DECLARE FUNCTION SAUCE_GetComment (sauceData AS SAUCE, commentLine AS _UNSIGNED _BYTE) AS STRING
 DECLARE SUB SAUCE_SetComment (sauceData AS SAUCE, commentLine AS _UNSIGNED _BYTE, comment AS STRING)
+DECLARE SUB SAUCE_ClearComments (sauceData AS SAUCE)
 ```
 
-`SAUCE_DATATYPE_*` and `SAUCE_FILETYPE_*` constants (`_UNSIGNED _BYTE`) are defined in `source/SAUCE.bi`.
+- `SAUCE_DATATYPE_*`, `SAUCE_FILETYPE_*`, and `SAUCE_ANSIFLAG_*` (`NONBLINK`, `LS_MASK`, `LS_LEGACY`, `LS_8PX`, `LS_9PX`, `AR_MASK`, `AR_LEGACY`, `AR_STRETCH`, `AR_SQUARE`) constants (`_UNSIGNED _BYTE`) are defined in `source/SAUCE.bi`.
+- `SAUCE_Read` returns `_TRUE` when a SAUCE record was found and parsed, or `_FALSE` (after initializing `sauceData` to defaults) when absent.
+- `SAUCE_Get*` routines are read-only (returning `""` or `0` on uninitialized records) and right-trim trailing spaces / embedded NUL suffixes from `Title`, `Author`, `Group`, `Comment`, and `TInfoS`.
+- `SAUCE_GetComment` returns `""` if `commentLine` is `0` or exceeds `commentLines`.
+- `SAUCE_SetTypeInfoString` accepts up to 22 bytes and pads unused trailing bytes with binary zero (`0x00`).
+- `SAUCE_Remove` only strips the byte preceding `COMNT`/`SAUCE` when it is an EOF (`SUB` / `0x1A`) byte.
+- `SAUCE_Write` writes ASCII version `"00"` when unset, pads any partial comment line to 64 bytes, and keeps `commentLines` strictly synced with the `COMNT` block.
 
 ---
 
@@ -222,8 +229,8 @@ DIM streamData AS STRING: streamData = _READFILE$("demos/JD-DSOC2.ANS")
 DIM cols AS LONG: cols = 80
 DIM rows AS LONG: rows = 25
 DIM iceMode AS _BYTE: iceMode = _TRUE
-IF SAUCE_IsPresent(streamData) THEN
-    DIM rec AS SAUCE: SAUCE_Read streamData, rec
+DIM rec AS SAUCE
+IF SAUCE_Read(streamData, rec) THEN
     cols = ANSIPrint_GetSauceWidth(rec)
     rows = ANSIPrint_GetSauceHeight(rec)
     iceMode = ANSIPrint_GetSauceIceColors(rec)
@@ -441,7 +448,7 @@ SAUCE_SetDataType rec, SAUCE_DATATYPE_CHARACTER
 SAUCE_SetFileType rec, SAUCE_FILETYPE_CHARACTER_ANSI
 SAUCE_SetTypeInfo1 rec, 80
 SAUCE_SetTypeInfo2 rec, 25
-SAUCE_SetTypeFlags rec, 1 ' Bit 0 = iCE colors (non-blink)
+SAUCE_SetTypeFlags rec, SAUCE_ANSIFLAG_NONBLINK ' Bit 0 = iCE colors (non-blink)
 SAUCE_SetTypeInfoString rec, "IBM VGA"
 SAUCE_SetComment rec, 1, "Created with ANSI Print 64"
 
@@ -449,10 +456,12 @@ SAUCE_Write rec, buf
 PRINT "Has SAUCE: "; SAUCE_IsPresent(buf)
 
 DIM parsed AS SAUCE
-SAUCE_Read buf, parsed
-PRINT "Title:     "; _TRIM$(SAUCE_GetTitle(parsed))
-PRINT "Size:      "; SAUCE_GetTypeInfo1(parsed); "x"; SAUCE_GetTypeInfo2(parsed)
-PRINT "Comment 1: "; _TRIM$(SAUCE_GetComment(parsed, 1))
+IF SAUCE_Read(buf, parsed) THEN
+    PRINT "Version:   "; SAUCE_GetVersion(parsed)
+    PRINT "Title:     "; SAUCE_GetTitle(parsed)
+    PRINT "Size:      "; SAUCE_GetTypeInfo1(parsed); "x"; SAUCE_GetTypeInfo2(parsed)
+    PRINT "Comment 1: "; SAUCE_GetComment(parsed, 1)
+END IF
 
 SAUCE_Remove buf
 PRINT "After remove, has SAUCE: "; SAUCE_IsPresent(buf); " body="; buf

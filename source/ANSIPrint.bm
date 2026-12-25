@@ -2543,5 +2543,5 @@ END FUNCTION
 ''' @param sauceData SAUCE structure read from an ANSI file.
 ''' @return _TRUE if iCE colors are requested, otherwise _FALSE.
 FUNCTION ANSIPrint_GetSauceIceColors (sauceData AS SAUCE) AS _BYTE
-    ANSIPrint_GetSauceIceColors = ((SAUCE_GetTypeFlags(sauceData) AND 1) <> 0)
+    ANSIPrint_GetSauceIceColors = ((SAUCE_GetTypeFlags(sauceData) AND SAUCE_ANSIFLAG_NONBLINK) <> 0)
 END FUNCTION

@@ -54,12 +54,17 @@ TEST_REQUIRE canvasImg < _INVALID_IMAGE, "allocate 80x25 32bpp test canvas"
 ' SAUCE multi-instance, round-trip, and metadata helpers
 '-----------------------------------------------------------------------------------------------------------------------
 TEST_CASE_BEGIN "SAUCE record layout, multi-instance, and helpers"
+DIM uninitSauce AS SAUCE
+TEST_CHECK SAUCE_GetTitle(uninitSauce) = "" _ANDALSO SAUCE_GetVersion(uninitSauce) = "" _ANDALSO SAUCE_GetFileSize(uninitSauce) = 0, "pure getters return defaults on uninitialized SAUCE"
+TEST_CHECK uninitSauce.record.id <> "SAUCE", "getters do not mutate uninitialized SAUCE"
+
 DIM sauceA AS SAUCE
 DIM sauceB AS SAUCE
 TEST_CHECK LEN(sauceA.record) = 128, "SAUCE binary record size is 128 bytes"
 
 SAUCE_Initialize sauceA
 SAUCE_Initialize sauceB
+TEST_CHECK SAUCE_GetVersion(sauceA) = "00", "SAUCE_Initialize sets version 00"
 
 SAUCE_SetTitle sauceA, "Title A"
 SAUCE_SetAuthor sauceA, "Author A"
@@ -71,9 +76,17 @@ SAUCE_SetTypeInfo1 sauceA, 160
 SAUCE_SetTypeInfo2 sauceA, 50
 SAUCE_SetTypeInfo3 sauceA, 7
 SAUCE_SetTypeInfo4 sauceA, 9
-SAUCE_SetTypeFlags sauceA, 19
+SAUCE_SetTypeFlags sauceA, 18 OR SAUCE_ANSIFLAG_NONBLINK
 SAUCE_SetTypeInfoString sauceA, "IBM VGA50"
+SAUCE_SetComment sauceA, 1, "Long comment that will be replaced"
 SAUCE_SetComment sauceA, 1, "Comment A1"
+TEST_CHECK SAUCE_GetComment(sauceA, 1) = "Comment A1", "shorter comment overwrite leaves no trailing bytes"
+TEST_CHECK SAUCE_GetComment(sauceA, 2) = "", "out-of-range SAUCE_GetComment returns empty string"
+
+' Verify TInfoS accepts full 22 bytes and NUL-pads shorter strings
+TEST_CHECK ASC(sauceA.record.typeInfoText, 22) = 0 _ANDALSO ASC(sauceA.record.typeInfoText, 10) = 0, "TInfoS unused bytes are NUL-padded"
+SAUCE_SetTypeInfoString sauceB, "1234567890123456789012"
+TEST_CHECK SAUCE_GetTypeInfoString(sauceB) = "1234567890123456789012", "TInfoS preserves full 22-byte ZString"
 
 SAUCE_SetTitle sauceB, "Title B"
 SAUCE_SetAuthor sauceB, "Author B"
@@ -81,20 +94,22 @@ SAUCE_SetTypeInfo1 sauceB, 80
 SAUCE_SetTypeInfo2 sauceB, 25
 SAUCE_SetTypeFlags sauceB, 18
 
-TEST_CHECK _TRIM$(SAUCE_GetTitle(sauceA)) = "Title A", "sauceA title isolated"
-TEST_CHECK _TRIM$(SAUCE_GetTitle(sauceB)) = "Title B", "sauceB title isolated"
+TEST_CHECK SAUCE_GetTitle(sauceA) = "Title A", "sauceA title isolated and right-trimmed"
+TEST_CHECK SAUCE_GetTitle(sauceB) = "Title B", "sauceB title isolated and right-trimmed"
 TEST_CHECK ANSIPrint_GetSauceIceColors(sauceA), "sauceA TFlags bit 0 enables iCE colors"
 TEST_CHECK NOT ANSIPrint_GetSauceIceColors(sauceB), "sauceB TFlags bit 0=0 disables iCE colors"
 
 DIM rawBuf AS STRING: rawBuf = "ANSI BODY"
 SAUCE_Write sauceA, rawBuf
 TEST_CHECK SAUCE_IsPresent(rawBuf), "SAUCE_IsPresent detects written record"
+TEST_CHECK MID$(rawBuf, LEN(rawBuf) - 122, 2) = "00", "serialized SAUCE record writes ASCII version 00"
 
 DIM readBack AS SAUCE
-SAUCE_Read rawBuf, readBack
-TEST_CHECK _TRIM$(SAUCE_GetTitle(readBack)) = "Title A", "round-trip title"
-TEST_CHECK _TRIM$(SAUCE_GetAuthor(readBack)) = "Author A", "round-trip author"
-TEST_CHECK _TRIM$(SAUCE_GetGroup(readBack)) = "Group A", "round-trip group"
+TEST_CHECK SAUCE_Read(rawBuf, readBack), "SAUCE_Read returns _TRUE when record exists"
+TEST_CHECK SAUCE_GetVersion(readBack) = "00", "round-trip version 00"
+TEST_CHECK SAUCE_GetTitle(readBack) = "Title A", "round-trip title"
+TEST_CHECK SAUCE_GetAuthor(readBack) = "Author A", "round-trip author"
+TEST_CHECK SAUCE_GetGroup(readBack) = "Group A", "round-trip group"
 TEST_CHECK SAUCE_GetDate(readBack) = "20261225", "round-trip date"
 TEST_CHECK SAUCE_GetFileSize(readBack) = 9, "round-trip fileSize"
 TEST_CHECK SAUCE_GetDataType(readBack) = SAUCE_DATATYPE_CHARACTER, "round-trip dataType"
@@ -104,11 +119,42 @@ TEST_CHECK ANSIPrint_GetSauceHeight(readBack) = 50, "ANSIPrint_GetSauceHeight"
 TEST_CHECK ANSIPrint_GetSauceFontHeight(readBack) = 8, "ANSIPrint_GetSauceFontHeight for IBM VGA50"
 TEST_CHECK ANSIPrint_GetSauceIceColors(readBack), "ANSIPrint_GetSauceIceColors round-trip"
 TEST_CHECK SAUCE_GetCommentLines(readBack) = 1, "round-trip commentLines"
-TEST_CHECK _TRIM$(SAUCE_GetComment(readBack, 1)) = "Comment A1", "round-trip comment line 1"
+TEST_CHECK SAUCE_GetComment(readBack, 1) = "Comment A1", "round-trip comment line 1"
+
+SAUCE_ClearComments readBack
+TEST_CHECK SAUCE_GetCommentLines(readBack) = 0 _ANDALSO LEN(readBack.comments) = 0, "SAUCE_ClearComments resets comments"
+
+' Stale/unaligned comments are synced on write
+readBack.comments = "short note"
+readBack.record.commentLines = 9
+DIM syncBuf AS STRING: syncBuf = "X"
+SAUCE_Write readBack, syncBuf
+DIM syncRead AS SAUCE
+TEST_CHECK SAUCE_Read(syncBuf, syncRead) _ANDALSO SAUCE_GetCommentLines(syncRead) = 1 _ANDALSO SAUCE_GetComment(syncRead, 1) = "short note", "SAUCE_Write syncs commentLines and pads partial line"
 
 SAUCE_Remove rawBuf
 TEST_CHECK NOT SAUCE_IsPresent(rawBuf), "SAUCE_Remove strips record"
 TEST_CHECK rawBuf = "ANSI BODY", "SAUCE_Remove restores body"
+
+' SAUCE_Remove must not eat the last data byte when no 0x1A EOF byte precedes SAUCE
+DIM noEofBuf AS STRING: noEofBuf = "ABCD" + "SAUCE00" + SPACE$(121)
+SAUCE_Remove noEofBuf
+TEST_CHECK noEofBuf = "ABCD", "SAUCE_Remove preserves body without EOF byte"
+TEST_CHECK NOT SAUCE_Read(noEofBuf, readBack), "SAUCE_Read returns _FALSE when absent"
+
+' Real quirky demos: MQ-1984.ANS (no EOF, space-padded TInfoS) and ROY-EYES.ANS (version 00h 00h)
+IF _FILEEXISTS("../demos/MQ-1984.ANS") THEN
+    DIM mqBuf AS STRING: mqBuf = _READFILE$("../demos/MQ-1984.ANS")
+    DIM mqSauce AS SAUCE
+    TEST_CHECK SAUCE_Read(mqBuf, mqSauce), "MQ-1984.ANS SAUCE read"
+    TEST_CHECK SAUCE_GetTitle(mqSauce) = "1984", "MQ-1984.ANS trims spaces and trailing NULs"
+    TEST_CHECK SAUCE_GetTypeInfoString(mqSauce) = "", "MQ-1984.ANS trims space-padded TInfoS"
+END IF
+IF _FILEEXISTS("../demos/ROY-EYES.ANS") THEN
+    DIM royBuf AS STRING: royBuf = _READFILE$("../demos/ROY-EYES.ANS")
+    DIM roySauce AS SAUCE
+    TEST_CHECK SAUCE_Read(royBuf, roySauce) _ANDALSO SAUCE_GetTitle(roySauce) = "Eyes", "ROY-EYES.ANS NUL-terminated title read"
+END IF
 TEST_CASE_END
 
 '-----------------------------------------------------------------------------------------------------------------------
@@ -587,8 +633,8 @@ FOR dIdx = 1 TO 15
         DIM demoBuf AS STRING: demoBuf = _READFILE$(demoPath)
         DIM dCols AS LONG: dCols = 80
         DIM dRows AS LONG: dRows = 25
-        IF SAUCE_IsPresent(demoBuf) THEN
-            DIM dSauce AS SAUCE: SAUCE_Read demoBuf, dSauce
+        DIM dSauce AS SAUCE
+        IF SAUCE_Read(demoBuf, dSauce) THEN
             dCols = ANSIPrint_GetSauceWidth(dSauce)
             dRows = ANSIPrint_GetSauceHeight(dSauce)
         END IF
