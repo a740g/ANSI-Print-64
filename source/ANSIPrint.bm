@@ -414,12 +414,14 @@ SUB __ANSIPrint_ScrollDown (emu AS ANSIPrint, topRow AS LONG, bottomRow AS LONG,
     __ANSIPrint_MarkRowsDirty emu, topRow, bottomRow
 END SUB
 
-''' @brief Performs a linefeed (IND) respecting DECSTBM scroll region and scrollback.
+''' @brief Performs a linefeed (IND) respecting DECSTBM scroll region, scrollEnabled, and scrollback.
 ''' @param emu ANSI emulator instance.
 SUB __ANSIPrint_LineFeed (emu AS ANSIPrint)
     emu.pendingWrap = _FALSE
     IF emu.cursorRow = emu.scrollBottom THEN
-        __ANSIPrint_ScrollUp emu, emu.scrollTop, emu.scrollBottom, 1
+        IF emu.scrollEnabled THEN
+            __ANSIPrint_ScrollUp emu, emu.scrollTop, emu.scrollBottom, 1
+        END IF
     ELSEIF emu.cursorRow < emu.rows THEN
         emu.cursorRow = emu.cursorRow + 1
     END IF
@@ -1450,6 +1452,7 @@ SUB ANSIPrint_Create (emu AS ANSIPrint, cols AS LONG, rows AS LONG)
 
     emu.iceColors = _TRUE
     emu.musicEnabled = _TRUE
+    emu.scrollEnabled = _TRUE
     emu.wrapMode = ANSIPRINT_WRAP_AUTO
     emu.cursorVisible = _TRUE
     emu.cursorBlink = _TRUE
@@ -1459,7 +1462,7 @@ SUB ANSIPrint_Create (emu AS ANSIPrint, cols AS LONG, rows AS LONG)
     ANSIPrint_Reset emu
 END SUB
 
-''' @brief Resets an emulator instance to defaults while preserving grid dimensions, musicEnabled, and scrollbackLimit.
+''' @brief Resets an emulator instance to defaults while preserving grid dimensions, musicEnabled, scrollEnabled, and scrollbackLimit.
 ''' @param emu ANSI emulator instance to reset.
 SUB ANSIPrint_Reset (emu AS ANSIPrint)
     IF NOT emu.isInitialized THEN
@@ -1666,6 +1669,13 @@ SUB ANSIPrint_SetCursorBlink (emu AS ANSIPrint, enabled AS _BYTE)
         emu.cursorBlinkOn = _TRUE
         emu.cursorDirty = _TRUE
     END IF
+END SUB
+
+''' @brief Enables or disables vertical scrolling when a linefeed reaches scrollBottom.
+''' @param emu ANSI emulator instance to configure.
+''' @param enabled _TRUE for standard scrolling (default), _FALSE to clamp at scrollBottom (ACiDView-style).
+SUB ANSIPrint_SetScrollEnabled (emu AS ANSIPrint, enabled AS _BYTE)
+    emu.scrollEnabled = (enabled <> 0)
 END SUB
 
 ''' @brief Enables or disables automatic line wrapping at the right margin (DECAWM / ?7).

@@ -76,6 +76,7 @@ ANSIPrint64 [options] [file ...]
 | `-b`, `--blink` | Default to 500 ms text blinking (iCE colors `OFF`) |
 | `-l`, `--scrollback <n>` | Maximum scrollback rows retained (`0` = unlimited) |
 | `-n`, `--no-wrap` | Disable default right-margin auto-wrap (`DECAWM`) |
+| `-x`, `--no-scroll` | Disable linefeed scrolling at the bottom row (ACiDView-style ANSImations) |
 | `-h`, `--help`, `-?` | Show syntax help |
 
 ### Keyboard & Mouse Controls

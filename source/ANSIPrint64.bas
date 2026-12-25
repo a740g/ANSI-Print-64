@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=5,0,0,0
-$VERSIONINFO:PRODUCTVERSION#=5,0,0,0
+$VERSIONINFO:FILEVERSION#=5,1,0,0
+$VERSIONINFO:PRODUCTVERSION#=5,1,0,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -34,7 +34,7 @@ $COLOR:32
 '$INCLUDE:'Time.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
-CONST __APP_VERSION_TEXT = "v5.0.0"
+CONST __APP_VERSION_TEXT = "v5.1.0"
 CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
 CONST __APP_UI_HEIGHT_MAX& = 999&
@@ -77,7 +77,7 @@ CONST __APP_EVENT_LOAD%% = 3%%
 CONST __APP_EVENT_DROP%% = 4%%
 CONST __APP_EVENT_DRAW%% = 5%%
 
-' TUI focusable item IDs (1..6 left panel, 7..12 right panel, 13..16 buttons, 17 drop zone)
+' TUI focusable item IDs (1..6 left panel, 7..13 right panel, 14..17 buttons, 18 drop zone)
 CONST __APP_ITEM_WIDTH& = 1&
 CONST __APP_ITEM_HEIGHT& = 2&
 CONST __APP_ITEM_FONT& = 3&
@@ -90,12 +90,13 @@ CONST __APP_ITEM_SAUCE& = 9&
 CONST __APP_ITEM_ICE& = 10&
 CONST __APP_ITEM_SCROLLBACK& = 11&
 CONST __APP_ITEM_AUTOWRAP& = 12&
-CONST __APP_ITEM_BTN_OPEN& = 13&
-CONST __APP_ITEM_BTN_RESET& = 14&
-CONST __APP_ITEM_BTN_HELP& = 15&
-CONST __APP_ITEM_BTN_QUIT& = 16&
-CONST __APP_ITEM_DROPZONE& = 17&
-CONST __APP_ITEM_FOCUS_COUNT& = 16&
+CONST __APP_ITEM_SCROLL& = 13&
+CONST __APP_ITEM_BTN_OPEN& = 14&
+CONST __APP_ITEM_BTN_RESET& = 15&
+CONST __APP_ITEM_BTN_HELP& = 16&
+CONST __APP_ITEM_BTN_QUIT& = 17&
+CONST __APP_ITEM_DROPZONE& = 18&
+CONST __APP_ITEM_FOCUS_COUNT& = 17&
 
 ' TUI hit-test parts
 CONST __APP_PART_NONE~%% = 0~%%
@@ -188,6 +189,7 @@ TYPE __App_StateData
     useSauce AS _BYTE
     iceColors AS _BYTE
     autoWrap AS _BYTE
+    scrollEnabled AS _BYTE
     scrollbackLimit AS LONG
     renderMode AS _UNSIGNED _BYTE
     streamCursorMode AS _UNSIGNED _BYTE
@@ -279,6 +281,7 @@ SUB __App_ResetDefaults ()
     __App_State.useSauce = _TRUE
     __App_State.iceColors = _TRUE
     __App_State.autoWrap = _TRUE
+    __App_State.scrollEnabled = _TRUE
     __App_State.scrollbackLimit = 0
     __App_State.renderMode = __APP_RENDER_GFX32
     __App_State.streamCursorMode = __APP_CURSOR_UNDERLINE
@@ -401,6 +404,7 @@ FUNCTION __App_FormatViewerTitle (fileName AS STRING, oscTitle AS STRING, artCol
 
     DIM modeTag AS STRING
     IF __App_State.renderMode = __APP_RENDER_TEXT0 THEN modeTag = " | TEXT0"
+    IF NOT __App_State.scrollEnabled THEN modeTag = modeTag + " | NoScroll"
 
     DIM title AS STRING
     title = __APP_NAME + " - [" + stateText + " | Music: " + __App_MusicLabel + modeTag + "] - " + label
@@ -655,6 +659,8 @@ FUNCTION __App_TuiFormatValue (itemIdx AS LONG, editBuf AS STRING, isEditing AS 
             IF __App_State.scrollbackLimit <= 0 THEN rawVal = "Unlimited" ELSE rawVal = _TOSTR$(__App_State.scrollbackLimit)
         CASE __APP_ITEM_AUTOWRAP
             IF __App_State.autoWrap THEN rawVal = "[ON]" ELSE rawVal = "[OFF]"
+        CASE __APP_ITEM_SCROLL
+            IF __App_State.scrollEnabled THEN rawVal = "[ON]" ELSE rawVal = "[OFF]"
     END SELECT
 
     __App_TuiFormatValue = __App_CenterText(rawVal, __APP_VALUE_W)
@@ -665,7 +671,7 @@ END FUNCTION
 ''' @return _TRUE for toggle items, otherwise _FALSE.
 FUNCTION __App_TuiIsBoolItem (itemIdx AS LONG) AS _BYTE
     SELECT CASE itemIdx
-        CASE __APP_ITEM_CURBLINK, __APP_ITEM_MUSIC, __APP_ITEM_SAUCE, __APP_ITEM_ICE, __APP_ITEM_AUTOWRAP
+        CASE __APP_ITEM_CURBLINK, __APP_ITEM_MUSIC, __APP_ITEM_SAUCE, __APP_ITEM_ICE, __APP_ITEM_AUTOWRAP, __APP_ITEM_SCROLL
             __App_TuiIsBoolItem = _TRUE
     END SELECT
 END FUNCTION
@@ -726,6 +732,8 @@ FUNCTION __App_TuiHintForItem (itemIdx AS LONG, isEditing AS _BYTE) AS STRING
             __App_TuiHintForItem = "Max evicted rows kept for PgUp/Ctrl+Home (0 = Unlimited)."
         CASE __APP_ITEM_AUTOWRAP
             __App_TuiHintForItem = "Default DECAWM (?7) right-margin deferred wrapping state."
+        CASE __APP_ITEM_SCROLL
+            __App_TuiHintForItem = "ON: standard LF scroll. OFF: clamp at bottom (ACiDView ANSImation)."
         CASE __APP_ITEM_BTN_OPEN
             __App_TuiHintForItem = "Open one or more .ANS/.ASC/.DIZ/.NFO/.TXT files (hotkey: F1 / O)."
         CASE __APP_ITEM_BTN_RESET
@@ -839,6 +847,9 @@ SUB __App_TuiStepItem (itemIdx AS LONG, stepDir AS LONG, isBigStep AS _BYTE)
 
         CASE __APP_ITEM_AUTOWRAP
             __App_State.autoWrap = NOT __App_State.autoWrap
+
+        CASE __APP_ITEM_SCROLL
+            __App_State.scrollEnabled = NOT __App_State.scrollEnabled
     END SELECT
 END SUB
 
@@ -851,9 +862,9 @@ SUB __App_TuiHitTest (mouseCol AS LONG, mouseRow AS LONG, outItem AS LONG, outPa
     outItem = 0
     outPart = __APP_PART_NONE
 
-    ' Left panel items (1..6)
-    IF mouseRow >= __APP_FIRST_ITEM_ROW _ANDALSO mouseRow <= __APP_FIRST_ITEM_ROW + 5 THEN
-        IF mouseCol >= __APP_LEFT_BOX_COL + 1 _ANDALSO mouseCol <= __APP_LEFT_BOX_COL + __APP_LEFT_BOX_W - 2 THEN
+    ' Left panel items (1..6) and right panel items (7..13)
+    IF mouseRow >= __APP_FIRST_ITEM_ROW _ANDALSO mouseRow <= __APP_FIRST_ITEM_ROW + 6 THEN
+        IF mouseRow <= __APP_FIRST_ITEM_ROW + 5 _ANDALSO mouseCol >= __APP_LEFT_BOX_COL + 1 _ANDALSO mouseCol <= __APP_LEFT_BOX_COL + __APP_LEFT_BOX_W - 2 THEN
             outItem = mouseRow - __APP_FIRST_ITEM_ROW + 1
             IF mouseCol >= __APP_LEFT_CTRL_COL - 1 _ANDALSO mouseCol <= __APP_LEFT_CTRL_COL + 1 THEN
                 outPart = __APP_PART_LEFT
@@ -867,7 +878,7 @@ SUB __App_TuiHitTest (mouseCol AS LONG, mouseRow AS LONG, outItem AS LONG, outPa
             EXIT SUB
         END IF
 
-        ' Right panel items (7..12)
+        ' Right panel items (7..13)
         IF mouseCol >= __APP_RIGHT_BOX_COL + 1 _ANDALSO mouseCol <= __APP_RIGHT_BOX_COL + __APP_RIGHT_BOX_W - 2 THEN
             outItem = mouseRow - __APP_FIRST_ITEM_ROW + 7
             IF mouseCol >= __APP_RIGHT_CTRL_COL - 1 _ANDALSO mouseCol <= __APP_RIGHT_CTRL_COL + 1 THEN
@@ -883,7 +894,7 @@ SUB __App_TuiHitTest (mouseCol AS LONG, mouseRow AS LONG, outItem AS LONG, outPa
         END IF
     END IF
 
-    ' Action buttons (13..16)
+    ' Action buttons (14..17)
     IF mouseRow = __APP_BTN_ROW THEN
         IF mouseCol >= __APP_BTN_OPEN_COL _ANDALSO mouseCol < __APP_BTN_OPEN_COL + LEN(__APP_BTN_OPEN_CAPTION) THEN
             outItem = __APP_ITEM_BTN_OPEN: outPart = __APP_PART_VALUE
@@ -1078,13 +1089,14 @@ SUB __App_TuiRenderMenu (focusItem AS LONG, hoverItem AS LONG, hoverPart AS _UNS
     __App_TuiDrawSettingRow __APP_ITEM_CURSOR, "Stream Cursor", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW + 4, 35, focusItem = __APP_ITEM_CURSOR, __App_TuiPartForItem(__APP_ITEM_CURSOR, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_CURSOR, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
     __App_TuiDrawSettingRow __APP_ITEM_CURBLINK, "Cursor Blink", __APP_LEFT_LABEL_COL, __APP_LEFT_CTRL_COL, __APP_FIRST_ITEM_ROW + 5, 35, focusItem = __APP_ITEM_CURBLINK, __App_TuiPartForItem(__APP_ITEM_CURBLINK, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_CURBLINK, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
 
-    ' Right panel rows (7..12)
+    ' Right panel rows (7..13)
     __App_TuiDrawSettingRow __APP_ITEM_SPEED, "Speed (B/s)", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW, 34, focusItem = __APP_ITEM_SPEED, __App_TuiPartForItem(__APP_ITEM_SPEED, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_SPEED, pressedItem, pressedPart), isEditing _ANDALSO focusItem = __APP_ITEM_SPEED, editBuf, editCursorOn
     __App_TuiDrawSettingRow __APP_ITEM_MUSIC, "ANSI Music", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 1, 34, focusItem = __APP_ITEM_MUSIC, __App_TuiPartForItem(__APP_ITEM_MUSIC, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_MUSIC, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
     __App_TuiDrawSettingRow __APP_ITEM_SAUCE, "Use SAUCE", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 2, 34, focusItem = __APP_ITEM_SAUCE, __App_TuiPartForItem(__APP_ITEM_SAUCE, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_SAUCE, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
     __App_TuiDrawSettingRow __APP_ITEM_ICE, "iCE Colors", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 3, 34, focusItem = __APP_ITEM_ICE, __App_TuiPartForItem(__APP_ITEM_ICE, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_ICE, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
     __App_TuiDrawSettingRow __APP_ITEM_SCROLLBACK, "Scrollback", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 4, 34, focusItem = __APP_ITEM_SCROLLBACK, __App_TuiPartForItem(__APP_ITEM_SCROLLBACK, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_SCROLLBACK, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
     __App_TuiDrawSettingRow __APP_ITEM_AUTOWRAP, "Auto-Wrap", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 5, 34, focusItem = __APP_ITEM_AUTOWRAP, __App_TuiPartForItem(__APP_ITEM_AUTOWRAP, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_AUTOWRAP, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
+    __App_TuiDrawSettingRow __APP_ITEM_SCROLL, "Scrolling", __APP_RIGHT_LABEL_COL, __APP_RIGHT_CTRL_COL, __APP_FIRST_ITEM_ROW + 6, 34, focusItem = __APP_ITEM_SCROLL, __App_TuiPartForItem(__APP_ITEM_SCROLL, hoverItem, hoverPart), __App_TuiPartForItem(__APP_ITEM_SCROLL, pressedItem, pressedPart), _FALSE, editBuf, _FALSE
 
     ' Files & active profile box (interactive drop zone with hover & pressed states)
     DIM dropBorder AS _UNSIGNED LONG: dropBorder = __APP_COL_LTCYAN
@@ -1107,10 +1119,11 @@ SUB __App_TuiRenderMenu (focusItem AS LONG, hoverItem AS LONG, hoverPart AS _UNS
     IF __App_State.renderMode = __APP_RENDER_TEXT0 THEN modeShort = "TEXT0" ELSE modeShort = "32bpp"
     DIM sauceLabel AS STRING: IF __App_State.useSauce THEN sauceLabel = "ON" ELSE sauceLabel = "OFF"
     DIM iceLabel AS STRING: IF __App_State.iceColors THEN iceLabel = "ON" ELSE iceLabel = "OFF"
+    DIM scrLabel AS STRING: IF __App_State.scrollEnabled THEN scrLabel = "ON" ELSE scrLabel = "OFF"
     DIM summary AS STRING
     summary = _TOSTR$(__App_State.canvasCols) + "x" + _TOSTR$(__App_State.canvasRows) + " " + _
         _TOSTR$(__App_State.canvasFontSize) + "px " + modeShort + _
-        " | " + spdLabel + " | Music:" + __App_MusicLabel + " | SAUCE:" + sauceLabel + " | iCE:" + iceLabel
+        " | " + spdLabel + " | Music:" + __App_MusicLabel + " | SAUCE:" + sauceLabel + " | iCE:" + iceLabel + " | Scr:" + scrLabel
     __App_TuiText 5, __APP_DROP_ROW + 2, LEFT$(summary, 71), __APP_COL_YELLOW, dropFill
 
     ' Action buttons
@@ -1281,7 +1294,7 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
                     __App_TuiHitTest upCol, upRow, hitItem, hitPart
                     IF hitItem = pressItem _ANDALSO hitPart = pressPart THEN
                         SELECT CASE pressItem
-                            CASE 1 TO 12
+                            CASE __APP_ITEM_WIDTH TO __APP_ITEM_SCROLL
                                 focusItem = pressItem
                                 IF pressPart = __APP_PART_LEFT THEN
                                     __App_TuiStepItem pressItem, -1, shiftDown
@@ -1335,8 +1348,8 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
             IF mouseWheel <> 0 _ANDALSO (NOT pressActive) THEN
                 __App_TuiHitTest mouseCol, mouseRow, hitItem, hitPart
                 DIM wheelTarget AS LONG: wheelTarget = hitItem
-                IF wheelTarget < 1 _ORELSE wheelTarget > 12 THEN wheelTarget = focusItem
-                IF wheelTarget >= 1 _ANDALSO wheelTarget <= 12 THEN
+                IF wheelTarget < __APP_ITEM_WIDTH _ORELSE wheelTarget > __APP_ITEM_SCROLL THEN wheelTarget = focusItem
+                IF wheelTarget >= __APP_ITEM_WIDTH _ANDALSO wheelTarget <= __APP_ITEM_SCROLL THEN
                     IF isEditing THEN
                         __App_TuiCommitEdit focusItem, editBuf
                         isEditing = _FALSE
@@ -1417,57 +1430,57 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
                             dirty = _TRUE
 
                         CASE _KEY_UP
-                            IF focusItem >= 13 THEN
-                                IF focusItem <= 14 THEN focusItem = 6 ELSE focusItem = 12
-                            ELSEIF focusItem = 1 THEN
-                                focusItem = 13
-                            ELSEIF focusItem = 7 THEN
-                                focusItem = 15
+                            IF focusItem >= __APP_ITEM_BTN_OPEN THEN
+                                IF focusItem <= __APP_ITEM_BTN_RESET THEN focusItem = __APP_ITEM_CURBLINK ELSE focusItem = __APP_ITEM_SCROLL
+                            ELSEIF focusItem = __APP_ITEM_WIDTH THEN
+                                focusItem = __APP_ITEM_BTN_OPEN
+                            ELSEIF focusItem = __APP_ITEM_SPEED THEN
+                                focusItem = __APP_ITEM_BTN_HELP
                             ELSE
                                 focusItem = focusItem - 1
                             END IF
                             dirty = _TRUE
 
                         CASE _KEY_DOWN
-                            IF focusItem = 6 THEN
-                                focusItem = 13
-                            ELSEIF focusItem = 12 THEN
-                                focusItem = 15
-                            ELSEIF focusItem >= 13 THEN
-                                IF focusItem <= 14 THEN focusItem = 1 ELSE focusItem = 7
+                            IF focusItem = __APP_ITEM_CURBLINK THEN
+                                focusItem = __APP_ITEM_BTN_OPEN
+                            ELSEIF focusItem = __APP_ITEM_SCROLL THEN
+                                focusItem = __APP_ITEM_BTN_HELP
+                            ELSEIF focusItem >= __APP_ITEM_BTN_OPEN THEN
+                                IF focusItem <= __APP_ITEM_BTN_RESET THEN focusItem = __APP_ITEM_WIDTH ELSE focusItem = __APP_ITEM_SPEED
                             ELSE
                                 focusItem = focusItem + 1
                             END IF
                             dirty = _TRUE
 
                         CASE _KEY_LEFT
-                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                            IF focusItem >= __APP_ITEM_WIDTH _ANDALSO focusItem <= __APP_ITEM_SCROLL THEN
                                 __App_TuiStepItem focusItem, -1, shiftDown
-                            ELSEIF focusItem > 13 THEN
+                            ELSEIF focusItem > __APP_ITEM_BTN_OPEN THEN
                                 focusItem = focusItem - 1
                             ELSE
-                                focusItem = 16
+                                focusItem = __APP_ITEM_BTN_QUIT
                             END IF
                             dirty = _TRUE
 
                         CASE _KEY_RIGHT
-                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                            IF focusItem >= __APP_ITEM_WIDTH _ANDALSO focusItem <= __APP_ITEM_SCROLL THEN
                                 __App_TuiStepItem focusItem, 1, shiftDown
-                            ELSEIF focusItem < 16 THEN
+                            ELSEIF focusItem < __APP_ITEM_BTN_QUIT THEN
                                 focusItem = focusItem + 1
                             ELSE
-                                focusItem = 13
+                                focusItem = __APP_ITEM_BTN_OPEN
                             END IF
                             dirty = _TRUE
 
                         CASE __APP_KEY_PLUS, __APP_KEY_EQUAL
-                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                            IF focusItem >= __APP_ITEM_WIDTH _ANDALSO focusItem <= __APP_ITEM_SCROLL THEN
                                 __App_TuiStepItem focusItem, 1, shiftDown
                                 dirty = _TRUE
                             END IF
 
                         CASE __APP_KEY_MINUS, __APP_KEY_UNDERSCORE
-                            IF focusItem >= 1 _ANDALSO focusItem <= 12 THEN
+                            IF focusItem >= __APP_ITEM_WIDTH _ANDALSO focusItem <= __APP_ITEM_SCROLL THEN
                                 __App_TuiStepItem focusItem, -1, shiftDown
                                 dirty = _TRUE
                             END IF
@@ -1616,6 +1629,7 @@ FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
     ANSIPrint_SetIceColors __App_State.ansiEmu, iceColors
     ANSIPrint_SetMusicEnabled __App_State.ansiEmu, __App_State.musicEnabled
     ANSIPrint_SetAutoWrap __App_State.ansiEmu, __App_State.autoWrap
+    ANSIPrint_SetScrollEnabled __App_State.ansiEmu, __App_State.scrollEnabled
     ANSIPrint_SetScrollbackLimit __App_State.ansiEmu, __App_State.scrollbackLimit
     __App_ApplyCursorConfig __App_State.ansiEmu
 
@@ -1801,6 +1815,7 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
             "  -b, --blink            Use 500 ms blink (iCE colors OFF)" + _CHR_CR + _
             "  -l, --scrollback <n>   Max scrollback rows, 0=unlimited" + _CHR_CR + _
             "  -n, --no-wrap          Disable default auto-wrap (DECAWM)" + _CHR_CR + _
+            "  -x, --no-scroll        Disable linefeed scrolling at bottom row" + _CHR_CR + _
             "  -h, --help, -?         Show this help message" + STRING$(2, _ASC_CR) + _
             "Copyright (c) 2026, Samuel Gomes" + STRING$(2, _ASC_CR) + _
             "https://github.com/a740g/", "info"
@@ -1809,7 +1824,7 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
     ELSE
         DIM argName AS STRING
         DIM argIndex AS LONG: argIndex = 1
-        CONST __APP_CLI_FLAGS = "w|width|r|rows|f|font|t|text|c|cursor|k|no-cursor-blink|s|speed|m|no-music|i|no-sauce|b|blink|l|scrollback|n|no-wrap"
+        CONST __APP_CLI_FLAGS = "w|width|r|rows|f|font|t|text|c|cursor|k|no-cursor-blink|s|speed|m|no-music|i|no-sauce|b|blink|l|scrollback|n|no-wrap|x|no-scroll"
 
         DO
             argName = Args_GetArgumentName(__APP_CLI_FLAGS, argIndex)
@@ -1884,6 +1899,9 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
 
                 CASE "n", "no-wrap"
                     __App_State.autoWrap = _FALSE
+
+                CASE "x", "no-scroll"
+                    __App_State.scrollEnabled = _FALSE
 
                 CASE ELSE
                     nextEvent = __App_DisplayFile(COMMAND$(argIndex))

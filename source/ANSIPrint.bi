@@ -104,6 +104,7 @@ TYPE ANSIPrint
     pendingWrap AS _BYTE
     scrollTop AS LONG
     scrollBottom AS LONG
+    scrollEnabled AS _BYTE
     autoWrap AS _BYTE
     wrapMode AS _UNSIGNED _BYTE
     iceColors AS _BYTE
@@ -162,7 +163,7 @@ END TYPE
 ''' @param rows Grid height in character rows (clamped to >= 1).
 DECLARE SUB ANSIPrint_Create (emu AS ANSIPrint, cols AS LONG, rows AS LONG)
 
-''' @brief Resets an emulator instance to defaults while preserving grid dimensions, musicEnabled, and scrollbackLimit.
+''' @brief Resets an emulator instance to defaults while preserving grid dimensions, musicEnabled, scrollEnabled, and scrollbackLimit.
 ''' @param emu ANSI emulator instance to reset.
 DECLARE SUB ANSIPrint_Reset (emu AS ANSIPrint)
 
@@ -195,6 +196,11 @@ DECLARE SUB ANSIPrint_SetCursorVisible (emu AS ANSIPrint, isVisible AS _BYTE)
 ''' @param emu ANSI emulator instance to configure.
 ''' @param enabled _TRUE for blinking cursor, _FALSE for steady cursor.
 DECLARE SUB ANSIPrint_SetCursorBlink (emu AS ANSIPrint, enabled AS _BYTE)
+
+''' @brief Enables or disables vertical scrolling when a linefeed reaches scrollBottom.
+''' @param emu ANSI emulator instance to configure.
+''' @param enabled _TRUE for standard scrolling (default), _FALSE to clamp at scrollBottom (ACiDView-style).
+DECLARE SUB ANSIPrint_SetScrollEnabled (emu AS ANSIPrint, enabled AS _BYTE)
 
 ''' @brief Enables or disables automatic line wrapping at the right margin (DECAWM / ?7).
 ''' @param emu ANSI emulator instance to configure.

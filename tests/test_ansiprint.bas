@@ -177,10 +177,28 @@ ANSIPrint_SetScrollbackLimit sEmu, 5
 ok = ANSIPrint_Write(sEmu, "END" + _STR_CRLF)
 TEST_CHECK ANSIPrint_GetScrollbackCount(sEmu) = 5, "scrollbackLimit evicts oldest rows"
 
-' Reset preserves dimensions, musicEnabled, and scrollbackLimit
+' scrollEnabled = _FALSE clamps linefeeds at scrollBottom without scrolling
+ANSIPrint_SetScrollEnabled sEmu, _FALSE
+ok = ANSIPrint_Write(sEmu, _CHR_ESC + "[1;1HTOP" + _CHR_ESC + "[3;1H" + _STR_CRLF + _STR_CRLF + _STR_CRLF + "Z")
+TEST_CHECK ANSIPrint_GetScrollbackCount(sEmu) = 5, "scrollEnabled OFF prevents scrollback push"
+TEST_CHECK LEFT$(ANSIPrint_GetRowText(sEmu, 1), 3) = "TOP", "scrollEnabled OFF preserves top row"
+TEST_CHECK ANSIPrint_GetCursorRow(sEmu) = 3 _ANDALSO LEFT$(ANSIPrint_GetRowText(sEmu, 3), 1) = "Z", "scrollEnabled OFF clamps cursor at bottom row"
+
+' Reset preserves dimensions, musicEnabled, scrollEnabled, and scrollbackLimit
 ANSIPrint_Reset sEmu
 TEST_CHECK ANSIPrint_GetWidth(sEmu) = 20 _ANDALSO ANSIPrint_GetScrollbackCount(sEmu) = 0, "reset clears scrollback and keeps size"
-TEST_CHECK NOT ANSIPrint_IsMusicEnabled(sEmu) _ANDALSO sEmu.scrollbackLimit = 5, "reset keeps musicEnabled and scrollbackLimit"
+TEST_CHECK NOT ANSIPrint_IsMusicEnabled(sEmu) _ANDALSO (NOT sEmu.scrollEnabled) _ANDALSO sEmu.scrollbackLimit = 5, "reset keeps musicEnabled, scrollEnabled, and scrollbackLimit"
+
+' LD-TFGS.ANS renders frames 50..103 without scrolling rows 1..23 away when scrollEnabled = _FALSE
+IF _FILEEXISTS("../demos/LD-TFGS.ANS") THEN
+    DIM ldBuf AS STRING: ldBuf = _READFILE$("../demos/LD-TFGS.ANS")
+    DIM ldEmu AS ANSIPrint
+    ANSIPrint_Create ldEmu, 80, 25
+    ANSIPrint_SetMusicEnabled ldEmu, _FALSE
+    ANSIPrint_SetScrollEnabled ldEmu, _FALSE
+    ok = ANSIPrint_Write(ldEmu, ldBuf)
+    TEST_CHECK ANSIPrint_GetScrollbackCount(ldEmu) = 0, "LD-TFGS.ANS with scrollEnabled OFF records 0 scrollback rows"
+END IF
 
 ' EOF (SUB) stops cleanly and leaves other instance untouched
 ok = ANSIPrint_Write(emu1, _CHR_SUB + "X")
