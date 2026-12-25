@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=3,0,0,0
-$VERSIONINFO:PRODUCTVERSION#=3,0,0,0
+$VERSIONINFO:FILEVERSION#=3,1,0,0
+$VERSIONINFO:PRODUCTVERSION#=3,1,0,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -33,16 +33,17 @@ $COLOR:32
 '$INCLUDE:'String.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
-CONST __APP_CANVAS_WIDTH_MAX& = 320&
+CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
-CONST __APP_CANVAS_HEIGHT_MAX& = 120&
+CONST __APP_UI_HEIGHT_MAX& = 999&
 CONST __APP_CANVAS_HEIGHT_MIN& = 1&
 CONST __APP_CANVAS_WIDTH_DEFAULT& = 80&
 CONST __APP_CANVAS_HEIGHT_DEFAULT& = 25&
 CONST __APP_CANVAS_FONT_DEFAULT& = 16&
 CONST __APP_CANVAS_FONT_ALT& = 8&
+CONST __APP_CANVAS_FONT_EGA& = 14&
 CONST __APP_ANSI_CPS_DEFAULT& = 3600&
-CONST __APP_ANSI_CPS_MAX& = 99999&
+CONST __APP_UI_CPS_MAX& = 99999&
 CONST __APP_ANSI_CPS_MIN& = 0&
 CONST __APP_ANSI_CPS_STEP& = 10&
 CONST __APP_UPDATES_PER_SECOND& = 30&
@@ -130,7 +131,20 @@ SUB __App_SetupCanvas ()
         __App_State.canvasImage = 0
     END IF
 
-    __App_State.canvasImage = _NEWIMAGE(8 * __App_State.canvasCols, __App_State.canvasFontSize * __App_State.canvasRows * (1 - (__App_State.canvasFontSize = __APP_CANVAS_FONT_ALT)), 32)
+    IF __App_State.canvasCols < __APP_CANVAS_WIDTH_MIN THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MIN
+    IF __App_State.canvasRows < __APP_CANVAS_HEIGHT_MIN THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MIN
+
+    DIM newCanvas AS LONG
+    newCanvas = _NEWIMAGE(8 * __App_State.canvasCols, __App_State.canvasFontSize * __App_State.canvasRows * (1 - (__App_State.canvasFontSize = __APP_CANVAS_FONT_ALT)), 32)
+    IF newCanvas >= _INVALID_IMAGE THEN
+        _MESSAGEBOX __APP_NAME, "Failed to allocate canvas (" + _TOSTR$(__App_State.canvasCols) + "x" + _TOSTR$(__App_State.canvasRows) + ").", "error"
+        __App_State.canvasCols = __APP_CANVAS_WIDTH_DEFAULT
+        __App_State.canvasRows = __APP_CANVAS_HEIGHT_DEFAULT
+        __App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
+        newCanvas = _NEWIMAGE(8 * __App_State.canvasCols, __App_State.canvasFontSize * __App_State.canvasRows, 32)
+    END IF
+
+    __App_State.canvasImage = newCanvas
     SCREEN __App_State.canvasImage
     _FONT __App_State.canvasFontSize
     LOCATE , , _FALSE
@@ -181,7 +195,7 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
 
         ELSEIF keyCode = _KEY_UP THEN
             __App_State.canvasRows = __App_State.canvasRows + 1
-            IF __App_State.canvasRows > __APP_CANVAS_HEIGHT_MAX THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MAX
+            IF __App_State.canvasRows > __APP_UI_HEIGHT_MAX THEN __App_State.canvasRows = __APP_UI_HEIGHT_MAX
 
         ELSEIF keyCode = _KEY_DOWN THEN
             __App_State.canvasRows = __App_State.canvasRows - 1
@@ -193,11 +207,11 @@ FUNCTION __App_RunWelcomeScreen () AS _BYTE
 
         ELSEIF keyCode = _KEY_RIGHT THEN
             __App_State.canvasCols = __App_State.canvasCols + 1
-            IF __App_State.canvasCols > __APP_CANVAS_WIDTH_MAX THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MAX
+            IF __App_State.canvasCols > __APP_UI_WIDTH_MAX THEN __App_State.canvasCols = __APP_UI_WIDTH_MAX
 
         ELSEIF keyCode = __APP_KEY_PLUS _ORELSE keyCode = __APP_KEY_EQUAL THEN
             __App_State.ansiCps = __App_State.ansiCps + __APP_ANSI_CPS_STEP
-            IF __App_State.ansiCps > __APP_ANSI_CPS_MAX THEN __App_State.ansiCps = __APP_ANSI_CPS_MAX
+            IF __App_State.ansiCps > __APP_UI_CPS_MAX THEN __App_State.ansiCps = __APP_UI_CPS_MAX
 
         ELSEIF keyCode = __APP_KEY_MINUS _ORELSE keyCode = __APP_KEY_UNDERSCORE THEN
             __App_State.ansiCps = __App_State.ansiCps - __APP_ANSI_CPS_STEP
@@ -305,20 +319,25 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
 
                 CASE "w", "width"
                     argIndex = argIndex + 1
-                    __App_State.canvasCols = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_WIDTH_MIN, __APP_CANVAS_WIDTH_MAX)
+                    __App_State.canvasCols = VAL(COMMAND$(argIndex))
+                    IF __App_State.canvasCols < __APP_CANVAS_WIDTH_MIN THEN __App_State.canvasCols = __APP_CANVAS_WIDTH_MIN
 
                 CASE "h", "height"
                     argIndex = argIndex + 1
-                    __App_State.canvasRows = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_HEIGHT_MIN, __APP_CANVAS_HEIGHT_MAX)
+                    __App_State.canvasRows = VAL(COMMAND$(argIndex))
+                    IF __App_State.canvasRows < __APP_CANVAS_HEIGHT_MIN THEN __App_State.canvasRows = __APP_CANVAS_HEIGHT_MIN
 
                 CASE "f", "fontheight"
                     argIndex = argIndex + 1
                     __App_State.canvasFontSize = VAL(COMMAND$(argIndex))
-                    IF __App_State.canvasFontSize <> __APP_CANVAS_FONT_ALT THEN __App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
+                    IF __App_State.canvasFontSize <> __APP_CANVAS_FONT_ALT _ANDALSO __App_State.canvasFontSize <> __APP_CANVAS_FONT_EGA THEN
+                        __App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
+                    END IF
 
                 CASE "s", "speed"
                     argIndex = argIndex + 1
-                    __App_State.ansiCps = _CLAMP(VAL(COMMAND$(argIndex)), __APP_ANSI_CPS_MIN, __APP_ANSI_CPS_MAX)
+                    __App_State.ansiCps = VAL(COMMAND$(argIndex))
+                    IF __App_State.ansiCps < __APP_ANSI_CPS_MIN THEN __App_State.ansiCps = __APP_ANSI_CPS_MIN
 
                 CASE ELSE
                     nextEvent = __App_DisplayFile(COMMAND$(argIndex))

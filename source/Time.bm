@@ -13,9 +13,9 @@ FUNCTION Time_MeasureHertz () AS _UNSIGNED LONG
     STATIC AS _UNSIGNED LONG counter, finalHz
     STATIC lastMs AS _UNSIGNED _INTEGER64
 
-    DIM currentMs AS _UNSIGNED _INTEGER64: currentMs = Time_GetTicks
+    DIM currentMs AS _UNSIGNED _INTEGER64: currentMs = Time_GetMilliseconds
 
-    IF currentMs - lastMs >= TIME_TICKS_PER_SECOND THEN
+    IF currentMs - lastMs >= TIME_MILLISECONDS_PER_SECOND THEN
         lastMs = currentMs
         finalHz = counter
         counter = 0

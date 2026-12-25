@@ -45,16 +45,24 @@ QB64PE_FLAGS := -x -w -e
 
 TARGET := ANSIPrint64$(EXTENSION)
 SOURCE := source/ANSIPrint64.bas
+TEST_TARGET := tests/test_ansiprint$(EXTENSION)
+TEST_SOURCE := tests/test_ansiprint.bas
 
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
 DEPS := $(call rwildcard,source,*.bas *.bi *.bm *.h *.hpp *.c *.cpp *.ico)
 
-.PHONY: all clean
+.PHONY: all test clean
 
 all: $(TARGET)
 
 $(TARGET): $(SOURCE) $(DEPS)
 	$(QB64PE) $(QB64PE_FLAGS) $(SOURCE) -o $@
 
+test: $(TEST_TARGET)
+	$(call FIXPATH,./$(TEST_TARGET))
+
+$(TEST_TARGET): $(TEST_SOURCE) tests/Catch.bi $(DEPS)
+	$(QB64PE) $(QB64PE_FLAGS) $(TEST_SOURCE) -o $@
+
 clean:
-	-$(RM) $(call FIXPATH,$(TARGET) source/$(TARGET))
+	-$(RM) $(call FIXPATH,$(TARGET) source/$(TARGET) $(TEST_TARGET))

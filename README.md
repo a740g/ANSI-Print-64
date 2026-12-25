@@ -38,6 +38,12 @@ If `qb64pe` is not located in `.`, `../qb64pe`, `../QB64pe`, or `../QB64PE`, pas
 make QB64PE_PATH=/path/to/qb64pe
 ```
 
+To run the unit test suite:
+
+```sh
+make test
+```
+
 To remove build artifacts (including any `source/ANSIPrint64[.exe]` produced by compiling inside `source/`):
 
 ```sh

@@ -29,16 +29,21 @@ TYPE ANSIPrint
     parserState AS _UNSIGNED _BYTE
     argIndex AS LONG
     _DYNAMIC args(1 TO __ANSIPRINT_ARG_COUNT) AS LONG
+    privatePrefix AS _UNSIGNED _BYTE
     fgColor AS _UNSIGNED LONG
+    fgMode AS _UNSIGNED _BYTE
     bgColor AS _UNSIGNED LONG
+    bgMode AS _UNSIGNED _BYTE
     isBold AS _BYTE
     isBlink AS _BYTE
     isInvert AS _BYTE
+    autoWrap AS _BYTE
+    justWrapped AS _BYTE
     decPos AS __ANSIPrint_CursorPos
     scoPos AS __ANSIPrint_CursorPos
     lastChar AS _UNSIGNED _BYTE
-    lastCharX AS LONG
     charsPerSecond AS LONG
+    musicBuffer AS STRING
 END TYPE
 
 ''' @brief Initializes an emulator instance and shared color lookup tables if not already initialized.
@@ -86,7 +91,7 @@ DECLARE FUNCTION ANSIPrint_GetTextCanvasWidth () AS LONG
 ''' @return Number of character lines.
 DECLARE FUNCTION ANSIPrint_GetTextCanvasHeight () AS LONG
 
-''' @brief Clears a rectangular character region without disturbing cursor position or colors.
+''' @brief Clears a rectangular character region using the active background color without moving the cursor.
 ''' @param leftCol Inclusive 1-based starting column.
 ''' @param topRow Inclusive 1-based starting row.
 ''' @param rightCol Inclusive 1-based ending column.

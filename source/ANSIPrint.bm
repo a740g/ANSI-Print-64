@@ -22,7 +22,9 @@ CONST __ANSIPRINT_ESC_CSI_CHA~%% = 71~%% ' Cursor Horizontal Absolute
 CONST __ANSIPRINT_ESC_CSI_CUP~%% = 72~%% ' Cursor Position
 CONST __ANSIPRINT_ESC_CSI_ED~%% = 74~%% ' Erase in Display
 CONST __ANSIPRINT_ESC_CSI_EL~%% = 75~%% ' Erase in Line
+CONST __ANSIPRINT_ESC_CSI_DL_MUS~%% = 77~%% ' ANSI.SYS Delete Line / ANSI Music introducer
 CONST __ANSIPRINT_ESC_RI~%% = 77~%% ' Reverse Index
+CONST __ANSIPRINT_ESC_CSI_ECH~%% = 88~%% ' Erase Character
 CONST __ANSIPRINT_ESC_CSI~%% = 91~%% ' Control Sequence Introducer
 CONST __ANSIPRINT_ESC_CSI_VPA~%% = 100~%% ' Vertical Line Position Absolute
 CONST __ANSIPRINT_ESC_CSI_HVP~%% = 102~%% ' Horizontal Vertical Position
@@ -39,10 +41,18 @@ CONST __ANSIPRINT_STATE_TEXT~%% = 0~%%
 CONST __ANSIPRINT_STATE_BEGIN~%% = 1~%%
 CONST __ANSIPRINT_STATE_SEQUENCE~%% = 2~%%
 CONST __ANSIPRINT_STATE_END~%% = 3~%%
+CONST __ANSIPRINT_STATE_MUSIC~%% = 4~%%
+
+' Color modes
+CONST __ANSIPRINT_COLOR_LEGACY16~%% = 0~%%
+CONST __ANSIPRINT_COLOR_PALETTE256~%% = 1~%%
+CONST __ANSIPRINT_COLOR_RGB~%% = 2~%%
 
 ' Defaults
 CONST __ANSIPRINT_DEFAULT_FG~& = 7~&
 CONST __ANSIPRINT_DEFAULT_BG~& = 0~&
+CONST __ANSIPRINT_TAB_WIDTH& = 8&
+CONST __ANSIPRINT_BYTE_MASK~& = &HFF~&
 
 ' Matches QB64-PE's little-endian 32-bit BGRA color layout
 TYPE __ANSIPrint_BGRA
@@ -119,6 +129,37 @@ SUB __ANSIPrint_InitColorLUT ()
     __ANSIPrint_LutReady = _TRUE
 END SUB
 
+''' @brief Applies an emulator instance's foreground and background colors respecting color mode and inversion.
+''' @param emu ANSI emulator instance whose colors should be applied.
+SUB __ANSIPrint_ApplyColors (emu AS ANSIPrint)
+    ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, emu.fgMode <> __ANSIPRINT_COLOR_RGB
+    ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, emu.bgMode <> __ANSIPRINT_COLOR_RGB
+END SUB
+
+''' @brief Emits a single literal CP437 byte honoring autoWrap and throttling settings.
+''' @param emu ANSI emulator instance.
+''' @param ch Byte to render literally.
+SUB __ANSIPrint_EmitChar (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE)
+    DIM curCol AS LONG: curCol = POS(0)
+    DIM canvasWidth AS LONG: canvasWidth = ANSIPrint_GetTextCanvasWidth
+
+    IF emu.autoWrap THEN
+        emu.justWrapped = (curCol = canvasWidth)
+        PRINT CHR$(ch);
+    ELSE
+        emu.justWrapped = _FALSE
+        IF curCol = canvasWidth THEN
+            DIM curRow AS LONG: curRow = CSRLIN
+            PRINT CHR$(ch);
+            LOCATE curRow, canvasWidth
+        ELSE
+            PRINT CHR$(ch);
+        END IF
+    END IF
+
+    IF emu.charsPerSecond > 0 THEN _LIMIT emu.charsPerSecond
+END SUB
+
 ''' @brief Initializes an emulator instance and shared color lookup tables if not already initialized.
 ''' @param emu ANSI emulator instance to initialize.
 SUB ANSIPrint_InitializeEmulator (emu AS ANSIPrint)
@@ -130,23 +171,28 @@ SUB ANSIPrint_InitializeEmulator (emu AS ANSIPrint)
 
     emu.parserState = __ANSIPRINT_STATE_TEXT
     emu.argIndex = 0
+    emu.privatePrefix = 0
 
     emu.fgColor = __ANSIPRINT_DEFAULT_FG
-    ANSIPrint_SetTextCanvasColor emu.fgColor, _FALSE, _TRUE
+    emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
     emu.bgColor = __ANSIPRINT_DEFAULT_BG
-    ANSIPrint_SetTextCanvasColor emu.bgColor, _TRUE, _TRUE
+    emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
 
     emu.isBold = _FALSE
     emu.isBlink = _FALSE
     emu.isInvert = _FALSE
+    emu.autoWrap = _TRUE
+    emu.justWrapped = _FALSE
+
+    __ANSIPrint_ApplyColors emu
 
     emu.decPos.col = POS(0)
     emu.decPos.row = CSRLIN
     emu.scoPos = emu.decPos
 
     emu.lastChar = 0
-    emu.lastCharX = 0
     emu.charsPerSecond = 0
+    emu.musicBuffer = _STR_EMPTY
 
     IF _PIXELSIZE = 0 THEN
         _BLINK OFF
@@ -154,7 +200,8 @@ SUB ANSIPrint_InitializeEmulator (emu AS ANSIPrint)
         _PRINTMODE _FILLBACKGROUND
     END IF
 
-    _CONTROLCHR ON
+    ' Keep _CONTROLCHR OFF so CP437 glyphs in 0..31 (e.g. 0x0F, 0x16, 0x1D, 0x1E, 0x1F) render properly
+    _CONTROLCHR OFF
 
     emu.isInitialized = _TRUE
 END SUB
@@ -187,50 +234,79 @@ FUNCTION ANSIPrint_PrintCharacter (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _
         CASE __ANSIPRINT_STATE_TEXT
             SELECT CASE ch
                 CASE _ASC_SUB
+                    emu.justWrapped = _FALSE
                     emu.parserState = __ANSIPRINT_STATE_END
 
                 CASE _ASC_BEL
                     BEEP
 
                 CASE _ASC_BS
+                    emu.justWrapped = _FALSE
                     x = POS(0) - 1
-                    IF x > 0 THEN LOCATE , x
+                    IF x > 0 THEN LOCATE CSRLIN, x
+
+                CASE _ASC_HT
+                    emu.justWrapped = _FALSE
+                    z = ANSIPrint_GetTextCanvasWidth
+                    x = ((POS(0) - 1) \ __ANSIPRINT_TAB_WIDTH + 1) * __ANSIPRINT_TAB_WIDTH + 1
+                    IF x > z THEN x = z
+                    LOCATE CSRLIN, x
 
                 CASE _ASC_LF
-                    IF NOT (_ASC_CR = emu.lastChar _ANDALSO ANSIPrint_GetTextCanvasWidth = emu.lastCharX) THEN
-                        PRINT CHR$(ch);
+                    IF NOT (emu.justWrapped _ANDALSO emu.lastChar = _ASC_CR) THEN
+                        y = CSRLIN
+                        x = POS(0)
+                        IF y < ANSIPrint_GetTextCanvasHeight THEN
+                            LOCATE y + 1, x
+                        ELSE
+                            _CONTROLCHR ON
+                            PRINT CHR$(_ASC_LF);
+                            _CONTROLCHR OFF
+                            LOCATE y, x
+                        END IF
                     END IF
+                    emu.justWrapped = _FALSE
 
                 CASE _ASC_FF
+                    emu.justWrapped = _FALSE
                     LOCATE 1, 1
 
                 CASE _ASC_CR
-                    LOCATE , 1
+                    LOCATE CSRLIN, 1
+
+                CASE _ASC_ESC
+                    emu.justWrapped = _FALSE
+                    emu.parserState = __ANSIPRINT_STATE_BEGIN
+
+                CASE ELSE
+                    __ANSIPrint_EmitChar emu, ch
+            END SELECT
+
+        CASE __ANSIPRINT_STATE_MUSIC
+            SELECT CASE ch
+                CASE _ASC_SO
+                    emu.parserState = __ANSIPRINT_STATE_TEXT
+
+                CASE _ASC_SUB
+                    emu.parserState = __ANSIPRINT_STATE_END
 
                 CASE _ASC_ESC
                     emu.parserState = __ANSIPRINT_STATE_BEGIN
 
-                CASE _ASC_RS, _ASC_US
-                    _CONTROLCHR OFF
-                    emu.lastCharX = POS(0)
-                    PRINT CHR$(ch);
-                    _CONTROLCHR ON
-                    IF emu.charsPerSecond > 0 THEN _LIMIT emu.charsPerSecond
-
                 CASE ELSE
-                    emu.lastCharX = POS(0)
-                    PRINT CHR$(ch);
-                    IF emu.charsPerSecond > 0 THEN _LIMIT emu.charsPerSecond
+                    emu.musicBuffer = emu.musicBuffer + CHR$(ch)
             END SELECT
 
         CASE __ANSIPRINT_STATE_BEGIN
             SELECT CASE ch
+                CASE _ASC_SUB
+                    emu.parserState = __ANSIPRINT_STATE_END
+
+                CASE _ASC_ESC
+                    ' Stay in BEGIN state to start a fresh escape sequence
+
                 CASE IS < _ASC_SPACE
-                    _CONTROLCHR OFF
-                    emu.lastCharX = POS(0)
-                    PRINT CHR$(ch);
-                    _CONTROLCHR ON
-                    IF emu.charsPerSecond > 0 THEN _LIMIT emu.charsPerSecond
+                    __ANSIPrint_EmitChar emu, ch
                     emu.parserState = __ANSIPRINT_STATE_TEXT
 
                 CASE __ANSIPRINT_ESC_DECSC
@@ -239,120 +315,130 @@ FUNCTION ANSIPrint_PrintCharacter (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _
                     emu.parserState = __ANSIPRINT_STATE_TEXT
 
                 CASE __ANSIPRINT_ESC_DECSR
-                    LOCATE emu.decPos.row, emu.decPos.col
+                    x = _CLAMP(emu.decPos.col, 1, ANSIPrint_GetTextCanvasWidth)
+                    y = _CLAMP(emu.decPos.row, 1, ANSIPrint_GetTextCanvasHeight)
+                    LOCATE y, x
                     emu.parserState = __ANSIPRINT_STATE_TEXT
 
                 CASE __ANSIPRINT_ESC_RI
                     y = CSRLIN - 1
-                    IF y > 0 THEN LOCATE y
+                    IF y > 0 THEN LOCATE y, POS(0)
                     emu.parserState = __ANSIPRINT_STATE_TEXT
 
                 CASE __ANSIPRINT_ESC_CSI
                     REDIM emu.args(1 TO UBOUND(emu.args)) AS LONG
                     emu.argIndex = 0
+                    emu.privatePrefix = 0
                     emu.parserState = __ANSIPRINT_STATE_SEQUENCE
 
                 CASE ELSE
-                    ERROR _ERR_FEATURE_UNAVAILABLE
+                    ' Gracefully ignore unsupported escape sequences
+                    emu.parserState = __ANSIPRINT_STATE_TEXT
             END SELECT
 
         CASE __ANSIPRINT_STATE_SEQUENCE
             SELECT CASE ch
-                CASE ASC_0 TO _ASC_QUESTION
-                    IF emu.argIndex < 1 THEN emu.argIndex = 1
+                CASE _ASC_SUB
+                    emu.parserState = __ANSIPRINT_STATE_END
 
+                CASE _ASC_ESC
+                    emu.parserState = __ANSIPRINT_STATE_BEGIN
+
+                CASE ASC_0 TO _ASC_QUESTION
                     SELECT CASE ch
                         CASE ASC_0 TO ASC_9
-                            emu.args(emu.argIndex) = emu.args(emu.argIndex) * 10 + ch - ASC_0
+                            IF emu.argIndex < 1 THEN emu.argIndex = 1
+                            DIM digit AS LONG: digit = ch - ASC_0
+                            IF emu.args(emu.argIndex) <= (_LONG_MAX - digit) \ 10 THEN
+                                emu.args(emu.argIndex) = emu.args(emu.argIndex) * 10 + digit
+                            ELSE
+                                emu.args(emu.argIndex) = _LONG_MAX
+                            END IF
 
                         CASE _ASC_SEMICOLON
+                            IF emu.argIndex < 1 THEN emu.argIndex = 1
                             emu.argIndex = emu.argIndex + 1
                             IF emu.argIndex > UBOUND(emu.args) THEN
-                                REDIM _PRESERVE emu.args(1 TO emu.argIndex) AS LONG
+                                REDIM _PRESERVE emu.args(1 TO UBOUND(emu.args) * 2) AS LONG
                             END IF
 
                         CASE _ASC_EQUAL, _ASC_GREATERTHAN, _ASC_QUESTION
-                            ' Ignored lead-in prefix bytes
+                            emu.privatePrefix = ch
 
                         CASE ELSE
-                            ERROR _ERR_FEATURE_UNAVAILABLE
+                            ' Ignore unsupported parameter separators (e.g., ':')
                     END SELECT
 
                 CASE _ASC_SPACE TO _ASC_FORWARDSLASH
-                    SELECT CASE ch
-                        CASE _ASC_SPACE
-                            ' Ignored space intermediate byte
-
-                        CASE ELSE
-                            ERROR _ERR_FEATURE_UNAVAILABLE
-                    END SELECT
+                    ' Ignore intermediate bytes
 
                 CASE _ASC_ATSIGN TO _ASC_TILDE
                     SELECT CASE ch
                         CASE __ANSIPRINT_ESC_CSI_SM, __ANSIPRINT_ESC_CSI_RM
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
+                            IF emu.argIndex <= 1 THEN
+                                SELECT CASE emu.args(1)
+                                    CASE 7
+                                        emu.autoWrap = (ch = __ANSIPRINT_ESC_CSI_SM)
 
-                            SELECT CASE emu.args(1)
-                                CASE 0 TO 6, 14 TO 18
-                                    ' Screen mode changes are managed by the caller
-
-                                CASE 7
-                                    IF __ANSIPRINT_ESC_CSI_RM = ch THEN
-                                        ERROR _ERR_FEATURE_UNAVAILABLE
-                                    END IF
-
-                                CASE 12
-                                    ' Cursor blinking toggle ignored
-
-                                CASE 25
-                                    IF __ANSIPRINT_ESC_CSI_SM = ch THEN
-                                        LOCATE , , 1
-                                    ELSE
-                                        LOCATE , , 0
-                                    END IF
-
-                                CASE ELSE
-                                    ERROR _ERR_FEATURE_UNAVAILABLE
-                            END SELECT
+                                    CASE 25
+                                        IF ch = __ANSIPRINT_ESC_CSI_SM THEN
+                                            LOCATE , , 1
+                                        ELSE
+                                            LOCATE , , 0
+                                        END IF
+                                END SELECT
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_ED
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
+                            IF emu.argIndex <= 1 THEN
+                                SELECT CASE emu.args(1)
+                                    CASE 0
+                                        ANSIPrint_ClearTextCanvasArea POS(0), CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
+                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN + 1, ANSIPrint_GetTextCanvasWidth, ANSIPrint_GetTextCanvasHeight
 
-                            SELECT CASE emu.args(1)
-                                CASE 0
-                                    ANSIPrint_ClearTextCanvasArea POS(0), CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
-                                    ANSIPrint_ClearTextCanvasArea 1, CSRLIN + 1, ANSIPrint_GetTextCanvasWidth, ANSIPrint_GetTextCanvasHeight
+                                    CASE 1
+                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN, POS(0), CSRLIN
+                                        ANSIPrint_ClearTextCanvasArea 1, 1, ANSIPrint_GetTextCanvasWidth, CSRLIN - 1
 
-                                CASE 1
-                                    ANSIPrint_ClearTextCanvasArea 1, CSRLIN, POS(0), CSRLIN
-                                    ANSIPrint_ClearTextCanvasArea 1, 1, ANSIPrint_GetTextCanvasWidth, CSRLIN - 1
+                                    CASE 2
+                                        CLS
 
-                                CASE 2
-                                    CLS
-
-                                CASE 3
-                                    ANSIPrint_ClearTextCanvasArea 1, 1, ANSIPrint_GetTextCanvasWidth, ANSIPrint_GetTextCanvasHeight
-
-                                CASE ELSE
-                                    ERROR _ERR_FEATURE_UNAVAILABLE
-                            END SELECT
+                                    CASE 3
+                                        ANSIPrint_ClearTextCanvasArea 1, 1, ANSIPrint_GetTextCanvasWidth, ANSIPrint_GetTextCanvasHeight
+                                END SELECT
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_EL
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
+                            IF emu.argIndex <= 1 THEN
+                                SELECT CASE emu.args(1)
+                                    CASE 0
+                                        ANSIPrint_ClearTextCanvasArea POS(0), CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
 
-                            SELECT CASE emu.args(1)
-                                CASE 0
-                                    ANSIPrint_ClearTextCanvasArea POS(0), CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
+                                    CASE 1
+                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN, POS(0), CSRLIN
 
-                                CASE 1
-                                    ANSIPrint_ClearTextCanvasArea 1, CSRLIN, POS(0), CSRLIN
+                                    CASE 2
+                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
+                                END SELECT
+                            END IF
 
-                                CASE 2
-                                    ANSIPrint_ClearTextCanvasArea 1, CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
+                        CASE __ANSIPRINT_ESC_CSI_ECH
+                            IF emu.argIndex <= 1 THEN
+                                z = emu.args(1)
+                                IF z < 1 THEN z = 1
+                                x = POS(0)
+                                y = ANSIPrint_GetTextCanvasWidth
+                                IF z > y - x + 1 THEN z = y - x + 1
+                                ANSIPrint_ClearTextCanvasArea x, CSRLIN, x + z - 1, CSRLIN
+                            END IF
 
-                                CASE ELSE
-                                    ERROR _ERR_FEATURE_UNAVAILABLE
-                            END SELECT
+                        CASE __ANSIPRINT_ESC_CSI_DL_MUS
+                            IF emu.argIndex = 0 THEN
+                                emu.musicBuffer = _STR_EMPTY
+                                emu.parserState = __ANSIPRINT_STATE_MUSIC
+                                emu.lastChar = ch
+                                EXIT FUNCTION
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_SGR
                             x = 1
@@ -362,246 +448,251 @@ FUNCTION ANSIPrint_PrintCharacter (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _
                                 SELECT CASE emu.args(x)
                                     CASE 0
                                         emu.fgColor = __ANSIPRINT_DEFAULT_FG
+                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
                                         emu.bgColor = __ANSIPRINT_DEFAULT_BG
+                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
                                         emu.isBold = _FALSE
                                         emu.isBlink = _FALSE
                                         emu.isInvert = _FALSE
-                                        ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
-                                        ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 1
-                                        IF emu.fgColor < 8 THEN emu.fgColor = emu.fgColor + 8
                                         emu.isBold = _TRUE
-                                        ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
+                                        IF emu.fgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.fgColor < 8 THEN
+                                            emu.fgColor = emu.fgColor + 8
+                                        END IF
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 2, 22
-                                        IF emu.fgColor > 7 THEN emu.fgColor = emu.fgColor - 8
                                         emu.isBold = _FALSE
-                                        ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
-
-                                    CASE 3, 4, 23, 24
-                                        ' Italic and underline ignored
+                                        IF emu.fgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.fgColor > 7 THEN
+                                            emu.fgColor = emu.fgColor - 8
+                                        END IF
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 5, 6
-                                        IF emu.bgColor < 8 THEN emu.bgColor = emu.bgColor + 8
                                         emu.isBlink = _TRUE
-                                        ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                        IF emu.bgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.bgColor < 8 THEN
+                                            emu.bgColor = emu.bgColor + 8
+                                        END IF
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 7
                                         IF NOT emu.isInvert THEN
                                             emu.isInvert = _TRUE
-                                            ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
-                                            ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                            __ANSIPrint_ApplyColors emu
                                         END IF
 
                                     CASE 25
-                                        IF emu.bgColor > 7 THEN emu.bgColor = emu.bgColor - 8
                                         emu.isBlink = _FALSE
-                                        ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                        IF emu.bgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.bgColor > 7 THEN
+                                            emu.bgColor = emu.bgColor - 8
+                                        END IF
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 27
                                         IF emu.isInvert THEN
                                             emu.isInvert = _FALSE
-                                            ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
-                                            ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                            __ANSIPrint_ApplyColors emu
                                         END IF
 
                                     CASE 30 TO 37
                                         emu.fgColor = emu.args(x) - 30
+                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
                                         IF emu.isBold THEN emu.fgColor = emu.fgColor + 8
-                                        ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 38
                                         z = emu.argIndex - x
 
                                         IF z >= 4 _ANDALSO emu.args(x + 1) = 2 THEN
-                                            emu.fgColor = _RGB32(emu.args(x + 2) AND &HFF, emu.args(x + 3) AND &HFF, emu.args(x + 4) AND &HFF)
-                                            ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _FALSE
+                                            emu.fgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
+                                            emu.fgMode = __ANSIPRINT_COLOR_RGB
+                                            __ANSIPrint_ApplyColors emu
                                             x = x + 4
                                         ELSEIF z >= 2 _ANDALSO emu.args(x + 1) = 5 THEN
-                                            emu.fgColor = emu.args(x + 2)
-                                            ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
+                                            emu.fgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
+                                            emu.fgMode = __ANSIPRINT_COLOR_PALETTE256
+                                            __ANSIPrint_ApplyColors emu
                                             x = x + 2
                                         ELSE
-                                            ERROR _ERR_CANNOT_CONTINUE
+                                            EXIT DO
                                         END IF
 
                                     CASE 39
                                         emu.fgColor = __ANSIPRINT_DEFAULT_FG
-                                        ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
+                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
+                                        IF emu.isBold THEN emu.fgColor = emu.fgColor + 8
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 40 TO 47
                                         emu.bgColor = emu.args(x) - 40
+                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
                                         IF emu.isBlink THEN emu.bgColor = emu.bgColor + 8
-                                        ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 48
                                         z = emu.argIndex - x
 
                                         IF z >= 4 _ANDALSO emu.args(x + 1) = 2 THEN
-                                            emu.bgColor = _RGB32(emu.args(x + 2) AND &HFF, emu.args(x + 3) AND &HFF, emu.args(x + 4) AND &HFF)
-                                            ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _FALSE
+                                            emu.bgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
+                                            emu.bgMode = __ANSIPRINT_COLOR_RGB
+                                            __ANSIPrint_ApplyColors emu
                                             x = x + 4
                                         ELSEIF z >= 2 _ANDALSO emu.args(x + 1) = 5 THEN
-                                            emu.bgColor = emu.args(x + 2)
-                                            ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                            emu.bgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
+                                            emu.bgMode = __ANSIPRINT_COLOR_PALETTE256
+                                            __ANSIPrint_ApplyColors emu
                                             x = x + 2
                                         ELSE
-                                            ERROR _ERR_CANNOT_CONTINUE
+                                            EXIT DO
                                         END IF
 
                                     CASE 49
                                         emu.bgColor = __ANSIPRINT_DEFAULT_BG
-                                        ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
+                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
+                                        IF emu.isBlink THEN emu.bgColor = emu.bgColor + 8
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 90 TO 97
                                         emu.fgColor = 8 + emu.args(x) - 90
-                                        ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, _TRUE
+                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
+                                        __ANSIPrint_ApplyColors emu
 
                                     CASE 100 TO 107
                                         emu.bgColor = 8 + emu.args(x) - 100
-                                        ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, _TRUE
-
-                                    CASE ELSE
-                                        ERROR _ERR_FEATURE_UNAVAILABLE
+                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
+                                        __ANSIPrint_ApplyColors emu
                                 END SELECT
 
                                 x = x + 1
                             LOOP
 
                         CASE __ANSIPRINT_ESC_CSI_SCP
-                            IF emu.argIndex > 0 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            emu.scoPos.col = POS(0)
-                            emu.scoPos.row = CSRLIN
+                            IF emu.argIndex = 0 THEN
+                                emu.scoPos.col = POS(0)
+                                emu.scoPos.row = CSRLIN
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_RCP
-                            IF emu.argIndex > 0 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            LOCATE emu.scoPos.row, emu.scoPos.col
+                            IF emu.argIndex = 0 THEN
+                                x = _CLAMP(emu.scoPos.col, 1, ANSIPrint_GetTextCanvasWidth)
+                                y = _CLAMP(emu.scoPos.row, 1, ANSIPrint_GetTextCanvasHeight)
+                                LOCATE y, x
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_PABLODRAW
-                            IF emu.argIndex <> 4 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            ANSIPrint_SetTextCanvasColor _RGB32(emu.args(2) AND &HFF, emu.args(3) AND &HFF, emu.args(4) AND &HFF), emu.args(1) = _FALSE, _FALSE
+                            IF emu.argIndex = 4 THEN
+                                DIM pabloRgb AS _UNSIGNED LONG
+                                pabloRgb = _RGB32(emu.args(2) AND __ANSIPRINT_BYTE_MASK, emu.args(3) AND __ANSIPRINT_BYTE_MASK, emu.args(4) AND __ANSIPRINT_BYTE_MASK)
+                                IF emu.args(1) = 0 THEN
+                                    emu.bgColor = pabloRgb
+                                    emu.bgMode = __ANSIPRINT_COLOR_RGB
+                                ELSE
+                                    emu.fgColor = pabloRgb
+                                    emu.fgMode = __ANSIPRINT_COLOR_RGB
+                                END IF
+                                __ANSIPrint_ApplyColors emu
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_CUP, __ANSIPRINT_ESC_CSI_HVP
-                            IF emu.argIndex > 2 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            y = ANSIPrint_GetTextCanvasHeight
-                            IF emu.args(1) < 1 THEN
-                                emu.args(1) = 1
-                            ELSEIF emu.args(1) > y THEN
-                                emu.args(1) = y
+                            IF emu.argIndex <= 2 THEN
+                                y = ANSIPrint_GetTextCanvasHeight
+                                x = ANSIPrint_GetTextCanvasWidth
+                                DIM targetRow AS LONG: targetRow = _CLAMP(emu.args(1), 1, y)
+                                DIM targetCol AS LONG: targetCol = _CLAMP(emu.args(2), 1, x)
+                                LOCATE targetRow, targetCol
                             END IF
-
-                            x = ANSIPrint_GetTextCanvasWidth
-                            IF emu.args(2) < 1 THEN
-                                emu.args(2) = 1
-                            ELSEIF emu.args(2) > x THEN
-                                emu.args(2) = x
-                            END IF
-
-                            LOCATE emu.args(1), emu.args(2)
 
                         CASE __ANSIPRINT_ESC_CSI_CUU
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            IF emu.args(1) < 1 THEN emu.args(1) = 1
-                            y = CSRLIN - emu.args(1)
-                            IF y < 1 THEN y = 1
-                            LOCATE y
+                            IF emu.argIndex <= 1 THEN
+                                z = emu.args(1)
+                                IF z < 1 THEN z = 1
+                                y = CSRLIN
+                                IF z >= y THEN y = 1 ELSE y = y - z
+                                LOCATE y, POS(0)
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_CUD
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            IF emu.args(1) < 1 THEN emu.args(1) = 1
-                            y = CSRLIN + emu.args(1)
-                            z = ANSIPrint_GetTextCanvasHeight
-                            IF y > z THEN y = z
-                            LOCATE y
+                            IF emu.argIndex <= 1 THEN
+                                z = emu.args(1)
+                                IF z < 1 THEN z = 1
+                                y = CSRLIN
+                                x = ANSIPrint_GetTextCanvasHeight
+                                IF z >= x - y THEN y = x ELSE y = y + z
+                                LOCATE y, POS(0)
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_CUF
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            IF emu.args(1) < 1 THEN emu.args(1) = 1
-                            x = POS(0) + emu.args(1)
-                            z = ANSIPrint_GetTextCanvasWidth
-                            IF x > z THEN x = z
-                            LOCATE , x
+                            IF emu.argIndex <= 1 THEN
+                                z = emu.args(1)
+                                IF z < 1 THEN z = 1
+                                x = POS(0)
+                                y = ANSIPrint_GetTextCanvasWidth
+                                IF z >= y - x THEN x = y ELSE x = x + z
+                                LOCATE CSRLIN, x
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_CUB
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            IF emu.args(1) < 1 THEN emu.args(1) = 1
-                            x = POS(0) - emu.args(1)
-                            IF x < 1 THEN x = 1
-                            LOCATE , x
+                            IF emu.argIndex <= 1 THEN
+                                z = emu.args(1)
+                                IF z < 1 THEN z = 1
+                                x = POS(0)
+                                IF z >= x THEN x = 1 ELSE x = x - z
+                                LOCATE CSRLIN, x
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_CNL
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            IF emu.args(1) < 1 THEN emu.args(1) = 1
-                            y = CSRLIN + emu.args(1)
-                            z = ANSIPrint_GetTextCanvasHeight
-                            IF y > z THEN y = z
-                            LOCATE y, 1
+                            IF emu.argIndex <= 1 THEN
+                                z = emu.args(1)
+                                IF z < 1 THEN z = 1
+                                y = CSRLIN
+                                x = ANSIPrint_GetTextCanvasHeight
+                                IF z >= x - y THEN y = x ELSE y = y + z
+                                LOCATE y, 1
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_CPL
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            IF emu.args(1) < 1 THEN emu.args(1) = 1
-                            y = CSRLIN - emu.args(1)
-                            IF y < 1 THEN y = 1
-                            LOCATE y, 1
+                            IF emu.argIndex <= 1 THEN
+                                z = emu.args(1)
+                                IF z < 1 THEN z = 1
+                                y = CSRLIN
+                                IF z >= y THEN y = 1 ELSE y = y - z
+                                LOCATE y, 1
+                            END IF
 
                         CASE __ANSIPRINT_ESC_CSI_CHA
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            x = ANSIPrint_GetTextCanvasWidth
-                            IF emu.args(1) < 1 THEN
-                                emu.args(1) = 1
-                            ELSEIF emu.args(1) > x THEN
-                                emu.args(1) = x
+                            IF emu.argIndex <= 1 THEN
+                                x = _CLAMP(emu.args(1), 1, ANSIPrint_GetTextCanvasWidth)
+                                LOCATE CSRLIN, x
                             END IF
-                            LOCATE , emu.args(1)
 
                         CASE __ANSIPRINT_ESC_CSI_VPA
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
-
-                            y = ANSIPrint_GetTextCanvasHeight
-                            IF emu.args(1) < 1 THEN
-                                emu.args(1) = 1
-                            ELSEIF emu.args(1) > y THEN
-                                emu.args(1) = y
+                            IF emu.argIndex <= 1 THEN
+                                y = _CLAMP(emu.args(1), 1, ANSIPrint_GetTextCanvasHeight)
+                                LOCATE y, POS(0)
                             END IF
-                            LOCATE emu.args(1)
 
                         CASE __ANSIPRINT_ESC_CSI_DECSCUSR
-                            IF emu.argIndex > 1 THEN ERROR _ERR_CANNOT_CONTINUE
+                            IF emu.argIndex <= 1 THEN
+                                SELECT CASE emu.args(1)
+                                    CASE 0, 3, 4
+                                        LOCATE , , , 29, 31
 
-                            SELECT CASE emu.args(1)
-                                CASE 0, 3, 4
-                                    LOCATE , , , 29, 31
+                                    CASE 1, 2
+                                        LOCATE , , , 0, 31
 
-                                CASE 1, 2
-                                    LOCATE , , , 0, 31
-
-                                CASE 5, 6
-                                    LOCATE , , , 16, 31
-
-                                CASE ELSE
-                                    ERROR _ERR_FEATURE_UNAVAILABLE
-                            END SELECT
-
-                        CASE ELSE
-                            ERROR _ERR_FEATURE_UNAVAILABLE
+                                    CASE 5, 6
+                                        LOCATE , , , 16, 31
+                                END SELECT
+                            END IF
                     END SELECT
 
                     emu.parserState = __ANSIPRINT_STATE_TEXT
 
                 CASE ELSE
-                    ERROR _ERR_FEATURE_UNAVAILABLE
+                    ' Ignore malformed bytes and recover to text mode
+                    emu.parserState = __ANSIPRINT_STATE_TEXT
             END SELECT
 
         CASE __ANSIPRINT_STATE_END
@@ -609,7 +700,7 @@ FUNCTION ANSIPrint_PrintCharacter (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _
             EXIT FUNCTION
 
         CASE ELSE
-            ERROR _ERR_CANNOT_CONTINUE
+            emu.parserState = __ANSIPRINT_STATE_TEXT
     END SELECT
 
     emu.lastChar = ch
@@ -677,7 +768,8 @@ SUB ANSIPrint_SetTextCanvasColor (colorValue AS _UNSIGNED LONG, isBackground AS 
     DIM mappedRgb AS _UNSIGNED LONG
 
     IF isLegacy THEN
-        mappedRgb = _RGB(__ANSIPrint_ColorLUT(colorValue).redVal, __ANSIPrint_ColorLUT(colorValue).greenVal, __ANSIPrint_ColorLUT(colorValue).blueVal)
+        DIM lutIndex AS _UNSIGNED _BYTE: lutIndex = colorValue AND __ANSIPRINT_BYTE_MASK
+        mappedRgb = _RGB(__ANSIPrint_ColorLUT(lutIndex).redVal, __ANSIPrint_ColorLUT(lutIndex).greenVal, __ANSIPrint_ColorLUT(lutIndex).blueVal)
     ELSE
         mappedRgb = _RGB(_RED32(colorValue), _GREEN32(colorValue), _BLUE32(colorValue))
     END IF
@@ -711,27 +803,36 @@ FUNCTION ANSIPrint_GetTextCanvasHeight () AS LONG
     END IF
 END FUNCTION
 
-''' @brief Clears a rectangular character region without disturbing cursor position or colors.
+''' @brief Clears a rectangular character region using the active background color without moving the cursor.
 ''' @param leftCol Inclusive 1-based starting column.
 ''' @param topRow Inclusive 1-based starting row.
 ''' @param rightCol Inclusive 1-based ending column.
 ''' @param bottomRow Inclusive 1-based ending row.
 SUB ANSIPrint_ClearTextCanvasArea (leftCol AS LONG, topRow AS LONG, rightCol AS LONG, bottomRow AS LONG)
-    DIM spanWidth AS LONG: spanWidth = 1 + rightCol - leftCol
+    DIM canvasWidth AS LONG: canvasWidth = ANSIPrint_GetTextCanvasWidth
+    DIM canvasHeight AS LONG: canvasHeight = ANSIPrint_GetTextCanvasHeight
 
-    IF spanWidth > 0 _ANDALSO topRow <= bottomRow THEN
+    IF rightCol < 1 _ORELSE leftCol > canvasWidth _ORELSE bottomRow < 1 _ORELSE topRow > canvasHeight THEN EXIT SUB
+
+    DIM lCol AS LONG: lCol = _CLAMP(leftCol, 1, canvasWidth)
+    DIM rCol AS LONG: rCol = _CLAMP(rightCol, 1, canvasWidth)
+    DIM tRow AS LONG: tRow = _CLAMP(topRow, 1, canvasHeight)
+    DIM bRow AS LONG: bRow = _CLAMP(bottomRow, 1, canvasHeight)
+    DIM spanWidth AS LONG: spanWidth = 1 + rCol - lCol
+
+    IF spanWidth > 0 _ANDALSO tRow <= bRow THEN
         DIM savedFg AS _UNSIGNED LONG: savedFg = _DEFAULTCOLOR
         DIM savedBg AS _UNSIGNED LONG: savedBg = _BACKGROUNDCOLOR
         DIM savedX AS LONG: savedX = POS(0)
         DIM savedY AS LONG: savedY = CSRLIN
 
-        COLOR _RGB(0, 0, 0), _RGB(0, 0, 0)
+        COLOR savedBg, savedBg
 
         DIM blankLine AS STRING: blankLine = SPACE$(spanWidth)
 
         DIM rowIdx AS LONG
-        FOR rowIdx = topRow TO bottomRow
-            LOCATE rowIdx, leftCol: PRINT blankLine;
+        FOR rowIdx = tRow TO bRow
+            LOCATE rowIdx, lCol: PRINT blankLine;
         NEXT rowIdx
 
         COLOR savedFg, savedBg

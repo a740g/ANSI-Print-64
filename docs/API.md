@@ -17,7 +17,7 @@ Copy the required `.bi` and `.bm` files from `source/` into your project:
 
 ## ANSIPrint API (`source/ANSIPrint.bi`)
 
-Primary type: `ANSIPrint` (per-instance emulator state, including parser state, colors, attributes, saved cursor positions, playback speed, and dynamic CSI argument buffer via `$UNSTABLE:TYPEFIELDS`). Multiple independent instances can be initialized and streamed concurrently; the 256-entry ANSI palette lookup table is shared and initialized once on demand.
+Primary type: `ANSIPrint` (per-instance emulator state, including parser state, color values and modes for legacy 16-color / 256-color / 24-bit RGB, attributes, `autoWrap` state, saved cursor positions, playback speed, `musicBuffer`, and a dynamically growing CSI argument array via `$UNSTABLE:TYPEFIELDS`). Multiple independent instances can be initialized and streamed concurrently; the 256-entry ANSI palette lookup table is shared and initialized once on demand.
 
 ```qb64
 ' Top-level convenience API (uses a temporary local ANSIPrint instance)
@@ -42,11 +42,14 @@ FUNCTION ANSIPrint_GetWidth (sauceData AS SAUCE) AS LONG
 FUNCTION ANSIPrint_GetHeight (sauceData AS SAUCE) AS LONG
 ```
 
-Call `ANSIPrint_InitializeEmulator` or `ANSIPrint_ResetEmulator` on each `ANSIPrint` instance before calling `ANSIPrint_PrintCharacter` or `ANSIPrint_PrintString`.
+- `ANSIPrint_ClearTextCanvasArea` fills using the active background color and clamps coordinates to the canvas bounds.
+- `ESC[M` (without numeric parameters) consumes ANSI Music payloads up to `SO` (`CHR$(14)`) into `emu.musicBuffer` without throwing an error.
+- `ESC[?7h` / `ESC[?7l` toggle `emu.autoWrap`, and `ESC[#X` erases characters in place.
+- Call `ANSIPrint_InitializeEmulator` or `ANSIPrint_ResetEmulator` on each `ANSIPrint` instance before calling `ANSIPrint_PrintCharacter` or `ANSIPrint_PrintString`.
 
 ## SAUCE API (`source/SAUCE.bi`)
 
-Primary type: `SAUCE` (contains internal fixed 128-byte `record AS __SAUCE_Record` and `comments AS STRING`).
+Primary type: `SAUCE` (contains internal fixed 128-byte `record AS __SAUCE_Record` and `comments AS STRING`). The library uses no global mutable state, so multiple independent `SAUCE` instances can be used concurrently.
 
 ```qb64
 ' Record detection, initialization, and I/O
