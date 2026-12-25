@@ -1,5 +1,5 @@
 '-----------------------------------------------------------------------------------------------------------------------
-' ANSI Escape Sequence Emulator
+' ANSI Escape Sequence Emulator (Backing Cell Grid + Decoupled _PRINTSTRING Renderer)
 ' Copyright (c) 2026 Samuel Gomes
 '-----------------------------------------------------------------------------------------------------------------------
 
@@ -8,53 +8,90 @@ $INCLUDEONCE
 '$INCLUDE:'ANSIPrint.bi'
 '$INCLUDE:'Asc.bi'
 '$INCLUDE:'SAUCE.bi'
-
-' ANSI escape sequence bytes
-CONST __ANSIPRINT_ESC_DECSC~%% = 55~%% ' Save Cursor Position in Memory
-CONST __ANSIPRINT_ESC_DECSR~%% = 56~%% ' Restore Cursor Position from Memory
-CONST __ANSIPRINT_ESC_CSI_CUU~%% = 65~%% ' Cursor Up
-CONST __ANSIPRINT_ESC_CSI_CUD~%% = 66~%% ' Cursor Down
-CONST __ANSIPRINT_ESC_CSI_CUF~%% = 67~%% ' Cursor Forward/Right
-CONST __ANSIPRINT_ESC_CSI_CUB~%% = 68~%% ' Cursor Back/Left
-CONST __ANSIPRINT_ESC_CSI_CNL~%% = 69~%% ' Cursor Next Line
-CONST __ANSIPRINT_ESC_CSI_CPL~%% = 70~%% ' Cursor Previous Line
-CONST __ANSIPRINT_ESC_CSI_CHA~%% = 71~%% ' Cursor Horizontal Absolute
-CONST __ANSIPRINT_ESC_CSI_CUP~%% = 72~%% ' Cursor Position
-CONST __ANSIPRINT_ESC_CSI_ED~%% = 74~%% ' Erase in Display
-CONST __ANSIPRINT_ESC_CSI_EL~%% = 75~%% ' Erase in Line
-CONST __ANSIPRINT_ESC_CSI_DL_MUS~%% = 77~%% ' ANSI.SYS Delete Line / ANSI Music introducer
-CONST __ANSIPRINT_ESC_RI~%% = 77~%% ' Reverse Index
-CONST __ANSIPRINT_ESC_CSI_ECH~%% = 88~%% ' Erase Character
-CONST __ANSIPRINT_ESC_CSI~%% = 91~%% ' Control Sequence Introducer
-CONST __ANSIPRINT_ESC_CSI_VPA~%% = 100~%% ' Vertical Line Position Absolute
-CONST __ANSIPRINT_ESC_CSI_HVP~%% = 102~%% ' Horizontal Vertical Position
-CONST __ANSIPRINT_ESC_CSI_SM~%% = 104~%% ' ANSI.SYS: Set screen mode
-CONST __ANSIPRINT_ESC_CSI_RM~%% = 108~%% ' ANSI.SYS: Reset screen mode
-CONST __ANSIPRINT_ESC_CSI_SGR~%% = 109~%% ' Select Graphic Rendition
-CONST __ANSIPRINT_ESC_CSI_DECSCUSR~%% = 113~%% ' Cursor Shape
-CONST __ANSIPRINT_ESC_CSI_SCP~%% = 115~%% ' Save Current Cursor Position
-CONST __ANSIPRINT_ESC_CSI_PABLODRAW~%% = 116~%% ' PabloDraw 24-bit ANSI sequences
-CONST __ANSIPRINT_ESC_CSI_RCP~%% = 117~%% ' Restore Saved Cursor Position
+'$INCLUDE:'Time.bi'
 
 ' Parser states
-CONST __ANSIPRINT_STATE_TEXT~%% = 0~%%
-CONST __ANSIPRINT_STATE_BEGIN~%% = 1~%%
-CONST __ANSIPRINT_STATE_SEQUENCE~%% = 2~%%
-CONST __ANSIPRINT_STATE_END~%% = 3~%%
-CONST __ANSIPRINT_STATE_MUSIC~%% = 4~%%
+CONST __ANSIPRINT_ST_TEXT~%% = 0~%%
+CONST __ANSIPRINT_ST_BEGIN~%% = 1~%%
+CONST __ANSIPRINT_ST_CSI~%% = 2~%%
+CONST __ANSIPRINT_ST_MUSIC_CHECK~%% = 3~%%
+CONST __ANSIPRINT_ST_MUSIC~%% = 4~%%
+CONST __ANSIPRINT_ST_STRING~%% = 5~%%
+CONST __ANSIPRINT_ST_STR_ESC~%% = 6~%%
+CONST __ANSIPRINT_ST_END~%% = 7~%%
 
-' Color modes
-CONST __ANSIPRINT_COLOR_LEGACY16~%% = 0~%%
-CONST __ANSIPRINT_COLOR_PALETTE256~%% = 1~%%
-CONST __ANSIPRINT_COLOR_RGB~%% = 2~%%
+' String sequence kinds
+CONST __ANSIPRINT_STR_NONE~%% = 0~%%
+CONST __ANSIPRINT_STR_OSC~%% = 1~%%
+CONST __ANSIPRINT_STR_DCS~%% = 2~%%
+CONST __ANSIPRINT_STR_SOS~%% = 3~%%
+CONST __ANSIPRINT_STR_PM~%% = 4~%%
+CONST __ANSIPRINT_STR_APC~%% = 5~%%
 
-' Defaults
+' ESC bytes
+CONST __ANSIPRINT_ESC_DECSC~%% = 55~%% ' 7
+CONST __ANSIPRINT_ESC_DECSR~%% = 56~%% ' 8
+CONST __ANSIPRINT_ESC_IND~%% = 68~%% ' D
+CONST __ANSIPRINT_ESC_NEL~%% = 69~%% ' E
+CONST __ANSIPRINT_ESC_HTS~%% = 72~%% ' H
+CONST __ANSIPRINT_ESC_RI~%% = 77~%% ' M
+CONST __ANSIPRINT_ESC_DCS~%% = 80~%% ' P
+CONST __ANSIPRINT_ESC_SOS~%% = 88~%% ' X
+CONST __ANSIPRINT_ESC_CSI~%% = 91~%% ' [
+CONST __ANSIPRINT_ESC_ST_END~%% = 92~%% ' \
+CONST __ANSIPRINT_ESC_OSC~%% = 93~%% ' ]
+CONST __ANSIPRINT_ESC_PM~%% = 94~%% ' ^
+CONST __ANSIPRINT_ESC_APC~%% = 95~%% ' _
+CONST __ANSIPRINT_ESC_RIS~%% = 99~%% ' c
+
+' CSI final bytes
+CONST __ANSIPRINT_CSI_ICH~%% = 64~%% ' @
+CONST __ANSIPRINT_CSI_CUU~%% = 65~%% ' A
+CONST __ANSIPRINT_CSI_CUD~%% = 66~%% ' B
+CONST __ANSIPRINT_CSI_CUF~%% = 67~%% ' C
+CONST __ANSIPRINT_CSI_CUB~%% = 68~%% ' D
+CONST __ANSIPRINT_CSI_CNL~%% = 69~%% ' E
+CONST __ANSIPRINT_CSI_CPL~%% = 70~%% ' F
+CONST __ANSIPRINT_CSI_CHA~%% = 71~%% ' G
+CONST __ANSIPRINT_CSI_CUP~%% = 72~%% ' H
+CONST __ANSIPRINT_CSI_CHT~%% = 73~%% ' I
+CONST __ANSIPRINT_CSI_ED~%% = 74~%% ' J
+CONST __ANSIPRINT_CSI_EL~%% = 75~%% ' K
+CONST __ANSIPRINT_CSI_IL~%% = 76~%% ' L
+CONST __ANSIPRINT_CSI_DL_MUS~%% = 77~%% ' M
+CONST __ANSIPRINT_CSI_DCH~%% = 80~%% ' P
+CONST __ANSIPRINT_CSI_SU~%% = 83~%% ' S
+CONST __ANSIPRINT_CSI_SD~%% = 84~%% ' T
+CONST __ANSIPRINT_CSI_ECH~%% = 88~%% ' X
+CONST __ANSIPRINT_CSI_CBT~%% = 90~%% ' Z
+CONST __ANSIPRINT_CSI_HPA~%% = 96~%% ' `
+CONST __ANSIPRINT_CSI_HPR~%% = 97~%% ' a
+CONST __ANSIPRINT_CSI_DA~%% = 99~%% ' c
+CONST __ANSIPRINT_CSI_VPA~%% = 100~%% ' d
+CONST __ANSIPRINT_CSI_VPR~%% = 101~%% ' e
+CONST __ANSIPRINT_CSI_HVP~%% = 102~%% ' f
+CONST __ANSIPRINT_CSI_TBC~%% = 103~%% ' g
+CONST __ANSIPRINT_CSI_SM~%% = 104~%% ' h
+CONST __ANSIPRINT_CSI_RM~%% = 108~%% ' l
+CONST __ANSIPRINT_CSI_SGR~%% = 109~%% ' m
+CONST __ANSIPRINT_CSI_DSR~%% = 110~%% ' n
+CONST __ANSIPRINT_CSI_DECSTR_KKR~%% = 112~%% ' p
+CONST __ANSIPRINT_CSI_DECSCUSR~%% = 113~%% ' q
+CONST __ANSIPRINT_CSI_DECSTBM~%% = 114~%% ' r
+CONST __ANSIPRINT_CSI_SCP~%% = 115~%% ' s
+CONST __ANSIPRINT_CSI_PABLODRAW~%% = 116~%% ' t
+CONST __ANSIPRINT_CSI_RCP~%% = 117~%% ' u
+
+' Defaults and masks
 CONST __ANSIPRINT_DEFAULT_FG~& = 7~&
 CONST __ANSIPRINT_DEFAULT_BG~& = 0~&
 CONST __ANSIPRINT_TAB_WIDTH& = 8&
 CONST __ANSIPRINT_BYTE_MASK~& = &HFF~&
+CONST __ANSIPRINT_BLINK_MS~&& = 500~&&
+CONST __ANSIPRINT_DEFAULT_COLS& = 80&
+CONST __ANSIPRINT_DEFAULT_ROWS& = 25&
 
-' Matches QB64-PE's little-endian 32-bit BGRA color layout
+' Matches QB64-PE's little-endian 32-bit BGRA layout
 TYPE __ANSIPrint_BGRA
     blueVal AS _UNSIGNED _BYTE
     greenVal AS _UNSIGNED _BYTE
@@ -63,16 +100,18 @@ TYPE __ANSIPrint_BGRA
 END TYPE
 
 DIM __ANSIPrint_ColorLUT(0 TO 255) AS __ANSIPrint_BGRA
+DIM __ANSIPrint_AnsiToVga(0 TO 15) AS _UNSIGNED _BYTE
 DIM __ANSIPrint_LutReady AS _BYTE
 
-''' @brief Populates the shared 256-entry ANSI color lookup table once.
+''' @brief Populates the shared 256-entry ANSI color LUT and ANSI-to-VGA table once.
 SUB __ANSIPrint_InitColorLUT ()
     SHARED __ANSIPrint_ColorLUT() AS __ANSIPrint_BGRA
+    SHARED __ANSIPrint_AnsiToVga() AS _UNSIGNED _BYTE
     SHARED __ANSIPrint_LutReady AS _BYTE
 
     IF __ANSIPrint_LutReady THEN EXIT SUB
 
-    ' Standard 16 ANSI colors (matches QB64 VGA palette with ANSI color ordering)
+    ' Standard 16 ANSI colors (matches classic IBM VGA palette)
     __ANSIPrint_ColorLUT(0).redVal = 0: __ANSIPrint_ColorLUT(0).greenVal = 0: __ANSIPrint_ColorLUT(0).blueVal = 0: __ANSIPrint_ColorLUT(0).alphaVal = 255
     __ANSIPrint_ColorLUT(1).redVal = 170: __ANSIPrint_ColorLUT(1).greenVal = 0: __ANSIPrint_ColorLUT(1).blueVal = 0: __ANSIPrint_ColorLUT(1).alphaVal = 255
     __ANSIPrint_ColorLUT(2).redVal = 0: __ANSIPrint_ColorLUT(2).greenVal = 170: __ANSIPrint_ColorLUT(2).blueVal = 0: __ANSIPrint_ColorLUT(2).alphaVal = 255
@@ -90,34 +129,22 @@ SUB __ANSIPrint_InitColorLUT ()
     __ANSIPrint_ColorLUT(14).redVal = 85: __ANSIPrint_ColorLUT(14).greenVal = 255: __ANSIPrint_ColorLUT(14).blueVal = 255: __ANSIPrint_ColorLUT(14).alphaVal = 255
     __ANSIPrint_ColorLUT(15).redVal = 255: __ANSIPrint_ColorLUT(15).greenVal = 255: __ANSIPrint_ColorLUT(15).blueVal = 255: __ANSIPrint_ColorLUT(15).alphaVal = 255
 
-    ' Next 216 colors (16 - 231): 6x6x6 RGB cube offset by 16
+    ' Next 216 colors (16 - 231): 6x6x6 RGB cube
     DIM colorIdx AS LONG, channelVal AS LONG
     FOR colorIdx = 16 TO 231
         channelVal = ((colorIdx - 16) \ 36) MOD 6
-        IF channelVal = 0 THEN
-            __ANSIPrint_ColorLUT(colorIdx).redVal = 0
-        ELSE
-            __ANSIPrint_ColorLUT(colorIdx).redVal = (14135 + 10280 * channelVal) \ 256
-        END IF
+        IF channelVal = 0 THEN __ANSIPrint_ColorLUT(colorIdx).redVal = 0 ELSE __ANSIPrint_ColorLUT(colorIdx).redVal = (14135 + 10280 * channelVal) \ 256
 
         channelVal = ((colorIdx - 16) \ 6) MOD 6
-        IF channelVal = 0 THEN
-            __ANSIPrint_ColorLUT(colorIdx).greenVal = 0
-        ELSE
-            __ANSIPrint_ColorLUT(colorIdx).greenVal = (14135 + 10280 * channelVal) \ 256
-        END IF
+        IF channelVal = 0 THEN __ANSIPrint_ColorLUT(colorIdx).greenVal = 0 ELSE __ANSIPrint_ColorLUT(colorIdx).greenVal = (14135 + 10280 * channelVal) \ 256
 
-        channelVal = ((colorIdx - 16) \ 1) MOD 6
-        IF channelVal = 0 THEN
-            __ANSIPrint_ColorLUT(colorIdx).blueVal = 0
-        ELSE
-            __ANSIPrint_ColorLUT(colorIdx).blueVal = (14135 + 10280 * channelVal) \ 256
-        END IF
+        channelVal = (colorIdx - 16) MOD 6
+        IF channelVal = 0 THEN __ANSIPrint_ColorLUT(colorIdx).blueVal = 0 ELSE __ANSIPrint_ColorLUT(colorIdx).blueVal = (14135 + 10280 * channelVal) \ 256
 
         __ANSIPrint_ColorLUT(colorIdx).alphaVal = 255
     NEXT colorIdx
 
-    ' Final 24 colors (232 - 255): grayscale ramp from dark gray to near-white
+    ' Final 24 colors (232 - 255): grayscale ramp
     FOR colorIdx = 232 TO 255
         channelVal = (2056 + 2570 * (colorIdx - 232)) \ 256
         __ANSIPrint_ColorLUT(colorIdx).redVal = channelVal
@@ -126,724 +153,2302 @@ SUB __ANSIPrint_InitColorLUT ()
         __ANSIPrint_ColorLUT(colorIdx).alphaVal = 255
     NEXT colorIdx
 
+    ' ANSI index -> QB64/VGA text-mode color index (swaps red/blue bits)
+    __ANSIPrint_AnsiToVga(0) = 0
+    __ANSIPrint_AnsiToVga(1) = 4
+    __ANSIPrint_AnsiToVga(2) = 2
+    __ANSIPrint_AnsiToVga(3) = 6
+    __ANSIPrint_AnsiToVga(4) = 1
+    __ANSIPrint_AnsiToVga(5) = 5
+    __ANSIPrint_AnsiToVga(6) = 3
+    __ANSIPrint_AnsiToVga(7) = 7
+    __ANSIPrint_AnsiToVga(8) = 8
+    __ANSIPrint_AnsiToVga(9) = 12
+    __ANSIPrint_AnsiToVga(10) = 10
+    __ANSIPrint_AnsiToVga(11) = 14
+    __ANSIPrint_AnsiToVga(12) = 9
+    __ANSIPrint_AnsiToVga(13) = 13
+    __ANSIPrint_AnsiToVga(14) = 11
+    __ANSIPrint_AnsiToVga(15) = 15
+
     __ANSIPrint_LutReady = _TRUE
 END SUB
 
-''' @brief Applies an emulator instance's foreground and background colors respecting color mode and inversion.
-''' @param emu ANSI emulator instance whose colors should be applied.
-SUB __ANSIPrint_ApplyColors (emu AS ANSIPrint)
-    ANSIPrint_SetTextCanvasColor emu.fgColor, emu.isInvert, emu.fgMode <> __ANSIPRINT_COLOR_RGB
-    ANSIPrint_SetTextCanvasColor emu.bgColor, NOT emu.isInvert, emu.bgMode <> __ANSIPRINT_COLOR_RGB
+''' @brief Builds a default blank space cell (light gray on black, no attributes).
+''' @param cellOut Destination cell.
+SUB __ANSIPrint_MakeBlankCell (cellOut AS ANSIPrint_Cell)
+    cellOut.ch = _ASC_SPACE
+    cellOut.fgMode = ANSIPRINT_COLOR_LEGACY16
+    cellOut.bgMode = ANSIPRINT_COLOR_LEGACY16
+    cellOut.attrs = ANSIPRINT_ATTR_NONE
+    cellOut.fgColor = __ANSIPRINT_DEFAULT_FG
+    cellOut.bgColor = __ANSIPRINT_DEFAULT_BG
 END SUB
 
-''' @brief Emits a single literal CP437 byte honoring autoWrap and throttling settings.
+''' @brief Builds an erase/BCE cell using the emulator's active background color.
 ''' @param emu ANSI emulator instance.
-''' @param ch Byte to render literally.
-SUB __ANSIPrint_EmitChar (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE)
-    DIM curCol AS LONG: curCol = POS(0)
-    DIM canvasWidth AS LONG: canvasWidth = ANSIPrint_GetTextCanvasWidth
-
-    IF emu.autoWrap THEN
-        emu.justWrapped = (curCol = canvasWidth)
-        PRINT CHR$(ch);
+''' @param cellOut Destination cell.
+SUB __ANSIPrint_MakeEraseCell (emu AS ANSIPrint, cellOut AS ANSIPrint_Cell)
+    cellOut.ch = _ASC_SPACE
+    cellOut.fgMode = ANSIPRINT_COLOR_LEGACY16
+    cellOut.fgColor = __ANSIPRINT_DEFAULT_FG
+    cellOut.bgMode = emu.bgMode
+    cellOut.bgColor = emu.bgColor
+    IF emu.iceColors THEN
+        cellOut.attrs = emu.attrs AND ANSIPRINT_ATTR_BLINK
     ELSE
-        emu.justWrapped = _FALSE
-        IF curCol = canvasWidth THEN
-            DIM curRow AS LONG: curRow = CSRLIN
-            PRINT CHR$(ch);
-            LOCATE curRow, canvasWidth
+        cellOut.attrs = ANSIPRINT_ATTR_NONE
+    END IF
+END SUB
+
+''' @brief Fills a contiguous range of cells in emu.cells() using _MEMFILL.
+''' @param emu ANSI emulator instance.
+''' @param startIdx 1-based starting cell index.
+''' @param cellCount Number of cells to fill.
+''' @param fillCell Cell value to replicate.
+SUB __ANSIPrint_FillCells (emu AS ANSIPrint, startIdx AS LONG, cellCount AS LONG, fillCell AS ANSIPrint_Cell)
+    IF cellCount <= 0 THEN EXIT SUB
+    DIM cellBytes AS _UNSIGNED _OFFSET: cellBytes = LEN(fillCell)
+    DIM memBuf AS _MEM: memBuf = _MEM(emu.cells())
+    _MEMFILL memBuf, memBuf.OFFSET + (startIdx - 1) * cellBytes, cellCount * cellBytes, fillCell
+    _MEMFREE memBuf
+END SUB
+
+''' @brief Copies a contiguous range of cells inside emu.cells() (overlap-safe via _MEMCOPY).
+''' @param emu ANSI emulator instance.
+''' @param srcIdx 1-based source starting cell index.
+''' @param dstIdx 1-based destination starting cell index.
+''' @param cellCount Number of cells to copy.
+SUB __ANSIPrint_CopyCells (emu AS ANSIPrint, srcIdx AS LONG, dstIdx AS LONG, cellCount AS LONG)
+    IF cellCount <= 0 _ORELSE srcIdx = dstIdx THEN EXIT SUB
+    DIM cellBytes AS _UNSIGNED _OFFSET: cellBytes = LEN(emu.cells(1))
+    DIM memBuf AS _MEM: memBuf = _MEM(emu.cells())
+    _MEMCOPY memBuf, memBuf.OFFSET + (srcIdx - 1) * cellBytes, cellCount * cellBytes TO memBuf, memBuf.OFFSET + (dstIdx - 1) * cellBytes
+    _MEMFREE memBuf
+END SUB
+
+''' @brief Marks a range of rows dirty in emu.dirtyRows().
+''' @param emu ANSI emulator instance.
+''' @param topRow Inclusive 1-based start row.
+''' @param bottomRow Inclusive 1-based end row.
+SUB __ANSIPrint_MarkRowsDirty (emu AS ANSIPrint, topRow AS LONG, bottomRow AS LONG)
+    DIM rStart AS LONG: rStart = topRow
+    DIM rEnd AS LONG: rEnd = bottomRow
+    IF rStart < 1 THEN rStart = 1
+    IF rEnd > emu.rows THEN rEnd = emu.rows
+    DIM r AS LONG
+    FOR r = rStart TO rEnd
+        emu.dirtyRows(r) = _TRUE
+    NEXT r
+END SUB
+
+''' @brief Initializes default tab stops every 8 columns.
+''' @param emu ANSI emulator instance.
+SUB __ANSIPrint_ResetTabStops (emu AS ANSIPrint)
+    REDIM emu.tabStops(1 TO emu.cols) AS _BYTE
+    DIM c AS LONG
+    FOR c = 1 TO emu.cols
+        emu.tabStops(c) = (((c - 1) MOD __ANSIPRINT_TAB_WIDTH) = 0)
+    NEXT c
+END SUB
+
+''' @brief Saves the active cursor position, pendingWrap, autoWrap, and rendition into a state snapshot.
+''' @param emu ANSI emulator instance.
+''' @param stateOut Destination snapshot struct.
+SUB __ANSIPrint_SaveState (emu AS ANSIPrint, stateOut AS __ANSIPrint_CursorState)
+    stateOut.col = emu.cursorCol
+    stateOut.row = emu.cursorRow
+    stateOut.pendingWrap = emu.pendingWrap
+    stateOut.fgMode = emu.fgMode
+    stateOut.bgMode = emu.bgMode
+    stateOut.attrs = emu.attrs
+    stateOut.fgColor = emu.fgColor
+    stateOut.bgColor = emu.bgColor
+    stateOut.autoWrap = emu.autoWrap
+END SUB
+
+''' @brief Restores cursor position, pendingWrap, autoWrap, and rendition from a state snapshot.
+''' @param emu ANSI emulator instance.
+''' @param stateIn Source snapshot struct.
+SUB __ANSIPrint_RestoreState (emu AS ANSIPrint, stateIn AS __ANSIPrint_CursorState)
+    emu.cursorCol = _CLAMP(stateIn.col, 1, emu.cols)
+    emu.cursorRow = _CLAMP(stateIn.row, 1, emu.rows)
+    emu.pendingWrap = _FALSE
+    emu.fgMode = stateIn.fgMode
+    emu.bgMode = stateIn.bgMode
+    emu.attrs = stateIn.attrs
+    emu.fgColor = stateIn.fgColor
+    emu.bgColor = stateIn.bgColor
+    emu.autoWrap = stateIn.autoWrap
+    emu.cursorDirty = _TRUE
+END SUB
+
+''' @brief Resets graphic rendition attributes and colors to defaults.
+''' @param emu ANSI emulator instance.
+SUB __ANSIPrint_ResetSGR (emu AS ANSIPrint)
+    emu.fgMode = ANSIPRINT_COLOR_LEGACY16
+    emu.bgMode = ANSIPRINT_COLOR_LEGACY16
+    emu.fgColor = __ANSIPRINT_DEFAULT_FG
+    emu.bgColor = __ANSIPRINT_DEFAULT_BG
+    emu.attrs = ANSIPRINT_ATTR_NONE
+END SUB
+
+''' @brief Appends a grid row into dynamic scrollback history, evicting oldest rows if scrollbackLimit is set.
+''' @param emu ANSI emulator instance.
+''' @param rowIdx 1-based row index in emu.cells() to push.
+SUB __ANSIPrint_PushScrollbackRow (emu AS ANSIPrint, rowIdx AS LONG)
+    IF emu.altActive THEN EXIT SUB
+    IF rowIdx < 1 _ORELSE rowIdx > emu.rows THEN EXIT SUB
+
+    ' Evict oldest row(s) if a finite limit is already reached
+    IF emu.scrollbackLimit > 0 _ANDALSO emu.scrollRowCount >= emu.scrollbackLimit THEN
+        DIM dropCount AS LONG: dropCount = emu.scrollRowCount - emu.scrollbackLimit + 1
+        DIM dropCells AS _UNSIGNED LONG
+        IF dropCount >= emu.scrollRowCount THEN
+            emu.scrollRowCount = 0
+            emu.scrollCellUsed = 0
         ELSE
-            PRINT CHR$(ch);
+            dropCells = emu.scrollOffsets(dropCount + 1) - 1
+            DIM remRows AS LONG: remRows = emu.scrollRowCount - dropCount
+            DIM remCells AS _UNSIGNED LONG: remCells = emu.scrollCellUsed - dropCells
+            DIM cellBytes AS _UNSIGNED _OFFSET: cellBytes = LEN(emu.cells(1))
+            IF remCells > 0 THEN
+                DIM scMem AS _MEM: scMem = _MEM(emu.scrollCells())
+                _MEMCOPY scMem, scMem.OFFSET + dropCells * cellBytes, remCells * cellBytes TO scMem, scMem.OFFSET
+                _MEMFREE scMem
+            END IF
+            DIM r AS LONG
+            FOR r = 1 TO remRows
+                emu.scrollOffsets(r) = emu.scrollOffsets(r + dropCount) - dropCells
+                emu.scrollLengths(r) = emu.scrollLengths(r + dropCount)
+            NEXT r
+            emu.scrollRowCount = remRows
+            emu.scrollCellUsed = remCells
         END IF
     END IF
 
-    IF emu.charsPerSecond > 0 THEN _LIMIT emu.charsPerSecond
+    ' Grow row metadata arrays if needed
+    DIM rowCap AS LONG: rowCap = UBOUND(emu.scrollOffsets)
+    IF emu.scrollRowCount >= rowCap THEN
+        DIM newRowCap AS LONG: newRowCap = rowCap * 2
+        IF newRowCap < __ANSIPRINT_INIT_SCROLL_ROWS THEN newRowCap = __ANSIPRINT_INIT_SCROLL_ROWS
+        REDIM _PRESERVE emu.scrollOffsets(1 TO newRowCap) AS _UNSIGNED LONG
+        REDIM _PRESERVE emu.scrollLengths(1 TO newRowCap) AS LONG
+    END IF
+
+    ' Grow scrollCells storage if needed
+    DIM cellCap AS _UNSIGNED LONG: cellCap = UBOUND(emu.scrollCells)
+    DIM neededCells AS _UNSIGNED LONG: neededCells = emu.scrollCellUsed + emu.cols
+    IF neededCells > cellCap THEN
+        DIM newCellCap AS _UNSIGNED LONG: newCellCap = cellCap * 2
+        IF newCellCap < __ANSIPRINT_INIT_SCROLL_CELLS THEN newCellCap = __ANSIPRINT_INIT_SCROLL_CELLS
+        DO WHILE newCellCap < neededCells
+            newCellCap = newCellCap * 2
+        LOOP
+        REDIM _PRESERVE emu.scrollCells(1 TO newCellCap) AS ANSIPrint_Cell
+    END IF
+
+    DIM newOffset AS _UNSIGNED LONG: newOffset = emu.scrollCellUsed + 1
+    DIM srcStart AS LONG: srcStart = (rowIdx - 1) * emu.cols + 1
+    DIM cBytes AS _UNSIGNED _OFFSET: cBytes = LEN(emu.cells(1))
+    DIM srcMem AS _MEM: srcMem = _MEM(emu.cells())
+    DIM dstMem AS _MEM: dstMem = _MEM(emu.scrollCells())
+    _MEMCOPY srcMem, srcMem.OFFSET + (srcStart - 1) * cBytes, emu.cols * cBytes TO dstMem, dstMem.OFFSET + (newOffset - 1) * cBytes
+    _MEMFREE srcMem
+    _MEMFREE dstMem
+
+    emu.scrollRowCount = emu.scrollRowCount + 1
+    emu.scrollOffsets(emu.scrollRowCount) = newOffset
+    emu.scrollLengths(emu.scrollRowCount) = emu.cols
+    emu.scrollCellUsed = neededCells
 END SUB
 
-''' @brief Initializes an emulator instance and shared color lookup tables if not already initialized.
+''' @brief Scrolls rows topRow..bottomRow upward by count lines, filling the bottom with erase cells.
+''' @param emu ANSI emulator instance.
+''' @param topRow Inclusive 1-based top row.
+''' @param bottomRow Inclusive 1-based bottom row.
+''' @param count Number of lines to scroll up.
+SUB __ANSIPrint_ScrollUp (emu AS ANSIPrint, topRow AS LONG, bottomRow AS LONG, count AS LONG)
+    IF topRow < 1 _ORELSE bottomRow > emu.rows _ORELSE topRow > bottomRow _ORELSE count <= 0 THEN EXIT SUB
+    DIM regionHeight AS LONG: regionHeight = bottomRow - topRow + 1
+    DIM shiftCount AS LONG: shiftCount = count
+    IF shiftCount > regionHeight THEN shiftCount = regionHeight
+
+    IF topRow = 1 _ANDALSO NOT emu.altActive THEN
+        DIM pushRow AS LONG
+        FOR pushRow = topRow TO topRow + shiftCount - 1
+            __ANSIPrint_PushScrollbackRow emu, pushRow
+        NEXT pushRow
+    END IF
+
+    DIM keepRows AS LONG: keepRows = regionHeight - shiftCount
+    IF keepRows > 0 THEN
+        __ANSIPrint_CopyCells emu, (topRow + shiftCount - 1) * emu.cols + 1, (topRow - 1) * emu.cols + 1, keepRows * emu.cols
+    END IF
+
+    DIM eraseCell AS ANSIPrint_Cell
+    __ANSIPrint_MakeEraseCell emu, eraseCell
+    __ANSIPrint_FillCells emu, (bottomRow - shiftCount) * emu.cols + 1, shiftCount * emu.cols, eraseCell
+    __ANSIPrint_MarkRowsDirty emu, topRow, bottomRow
+END SUB
+
+''' @brief Scrolls rows topRow..bottomRow downward by count lines, filling the top with erase cells.
+''' @param emu ANSI emulator instance.
+''' @param topRow Inclusive 1-based top row.
+''' @param bottomRow Inclusive 1-based bottom row.
+''' @param count Number of lines to scroll down.
+SUB __ANSIPrint_ScrollDown (emu AS ANSIPrint, topRow AS LONG, bottomRow AS LONG, count AS LONG)
+    IF topRow < 1 _ORELSE bottomRow > emu.rows _ORELSE topRow > bottomRow _ORELSE count <= 0 THEN EXIT SUB
+    DIM regionHeight AS LONG: regionHeight = bottomRow - topRow + 1
+    DIM shiftCount AS LONG: shiftCount = count
+    IF shiftCount > regionHeight THEN shiftCount = regionHeight
+
+    DIM keepRows AS LONG: keepRows = regionHeight - shiftCount
+    IF keepRows > 0 THEN
+        __ANSIPrint_CopyCells emu, (topRow - 1) * emu.cols + 1, (topRow + shiftCount - 1) * emu.cols + 1, keepRows * emu.cols
+    END IF
+
+    DIM eraseCell AS ANSIPrint_Cell
+    __ANSIPrint_MakeEraseCell emu, eraseCell
+    __ANSIPrint_FillCells emu, (topRow - 1) * emu.cols + 1, shiftCount * emu.cols, eraseCell
+    __ANSIPrint_MarkRowsDirty emu, topRow, bottomRow
+END SUB
+
+''' @brief Performs a linefeed (IND) respecting DECSTBM scroll region and scrollback.
+''' @param emu ANSI emulator instance.
+SUB __ANSIPrint_LineFeed (emu AS ANSIPrint)
+    emu.pendingWrap = _FALSE
+    IF emu.cursorRow = emu.scrollBottom THEN
+        __ANSIPrint_ScrollUp emu, emu.scrollTop, emu.scrollBottom, 1
+    ELSEIF emu.cursorRow < emu.rows THEN
+        emu.cursorRow = emu.cursorRow + 1
+    END IF
+    emu.cursorDirty = _TRUE
+END SUB
+
+''' @brief Writes a single literal CP437 byte at the cursor using deferred wrap (pendingWrap).
+''' @param emu ANSI emulator instance.
+''' @param ch CP437 byte to store.
+SUB __ANSIPrint_EmitChar (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE)
+    IF emu.pendingWrap THEN
+        IF emu.autoWrap THEN
+            emu.pendingWrap = _FALSE
+            emu.cursorCol = 1
+            __ANSIPrint_LineFeed emu
+        ELSE
+            emu.pendingWrap = _FALSE
+        END IF
+    END IF
+
+    DIM idx AS LONG: idx = (emu.cursorRow - 1) * emu.cols + emu.cursorCol
+    emu.cells(idx).ch = ch
+    emu.cells(idx).fgMode = emu.fgMode
+    emu.cells(idx).bgMode = emu.bgMode
+    emu.cells(idx).attrs = emu.attrs
+    emu.cells(idx).fgColor = emu.fgColor
+    emu.cells(idx).bgColor = emu.bgColor
+    emu.dirtyRows(emu.cursorRow) = _TRUE
+
+    IF emu.cursorCol >= emu.cols THEN
+        emu.cursorCol = emu.cols
+        emu.pendingWrap = emu.autoWrap
+    ELSE
+        emu.cursorCol = emu.cursorCol + 1
+        emu.pendingWrap = _FALSE
+    END IF
+    emu.cursorDirty = _TRUE
+END SUB
+
+''' @brief Switches between the primary and alternate screen buffers (?47 / ?1049).
+''' @param emu ANSI emulator instance.
+''' @param useAlt _TRUE to enter alternate buffer, _FALSE to return to primary buffer.
+''' @param saveAndClear _TRUE for ?1049 semantics (save/restore state and clear alt on enter).
+SUB __ANSIPrint_SwitchAltScreen (emu AS ANSIPrint, useAlt AS _BYTE, saveAndClear AS _BYTE)
+    IF useAlt = emu.altActive THEN EXIT SUB
+
+    DIM totalCells AS LONG: totalCells = emu.cols * emu.rows
+    IF emu.altCols <> emu.cols _ORELSE emu.altRows <> emu.rows THEN
+        REDIM emu.altCells(1 TO totalCells) AS ANSIPrint_Cell
+        DIM blankCell AS ANSIPrint_Cell
+        __ANSIPrint_MakeBlankCell blankCell
+        DIM cellBytes AS _UNSIGNED _OFFSET: cellBytes = LEN(blankCell)
+        DIM altMem AS _MEM: altMem = _MEM(emu.altCells())
+        _MEMFILL altMem, altMem.OFFSET, totalCells * cellBytes, blankCell
+        _MEMFREE altMem
+        emu.altCols = emu.cols
+        emu.altRows = emu.rows
+    END IF
+
+    IF useAlt AND saveAndClear THEN
+        __ANSIPrint_SaveState emu, emu.altSavedState
+    END IF
+
+    ' Swap active cells() and altCells() via _MEM using a temporary copy
+    REDIM swapCells(1 TO totalCells) AS ANSIPrint_Cell
+    DIM cBytes AS _UNSIGNED _OFFSET: cBytes = LEN(emu.cells(1))
+    DIM byteLen AS _UNSIGNED _OFFSET: byteLen = totalCells * cBytes
+    DIM mCells AS _MEM: mCells = _MEM(emu.cells())
+    DIM mAlt AS _MEM: mAlt = _MEM(emu.altCells())
+    DIM mSwap AS _MEM: mSwap = _MEM(swapCells())
+    _MEMCOPY mCells, mCells.OFFSET, byteLen TO mSwap, mSwap.OFFSET
+    _MEMCOPY mAlt, mAlt.OFFSET, byteLen TO mCells, mCells.OFFSET
+    _MEMCOPY mSwap, mSwap.OFFSET, byteLen TO mAlt, mAlt.OFFSET
+    _MEMFREE mCells
+    _MEMFREE mAlt
+    _MEMFREE mSwap
+
+    emu.altActive = useAlt
+    emu.scrollTop = 1
+    emu.scrollBottom = emu.rows
+
+    IF useAlt AND saveAndClear THEN
+        DIM clearCell AS ANSIPrint_Cell
+        __ANSIPrint_MakeBlankCell clearCell
+        __ANSIPrint_FillCells emu, 1, totalCells, clearCell
+        emu.cursorCol = 1
+        emu.cursorRow = 1
+        emu.pendingWrap = _FALSE
+    ELSEIF (NOT useAlt) AND saveAndClear THEN
+        __ANSIPrint_RestoreState emu, emu.altSavedState
+    END IF
+
+    __ANSIPrint_MarkRowsDirty emu, 1, emu.rows
+    emu.fullRedraw = _TRUE
+    emu.cursorDirty = _TRUE
+END SUB
+
+''' @brief Executes CSI DL (Delete Line) inside the active scroll region.
+''' @param emu ANSI emulator instance.
+''' @param lineCount Number of lines to delete (clamped to >= 1).
+SUB __ANSIPrint_DeleteLines (emu AS ANSIPrint, lineCount AS LONG)
+    emu.pendingWrap = _FALSE
+    IF emu.cursorRow < emu.scrollTop _ORELSE emu.cursorRow > emu.scrollBottom THEN EXIT SUB
+    DIM n AS LONG: n = lineCount
+    IF n < 1 THEN n = 1
+    __ANSIPrint_ScrollUp emu, emu.cursorRow, emu.scrollBottom, n
+END SUB
+
+''' @brief Checks whether a byte is a valid ANSI Music starter after ESC[M.
+''' @param ch Byte following ESC[M.
+''' @return _TRUE if ch starts an ANSI Music sequence, otherwise _FALSE.
+FUNCTION __ANSIPrint_IsMusicStarter (ch AS _UNSIGNED _BYTE) AS _BYTE
+    DIM u AS _UNSIGNED _BYTE: u = Asc_ToUppercase(ch)
+    SELECT CASE u
+        CASE ASC_UPPER_A TO ASC_UPPER_G, ASC_UPPER_L, ASC_UPPER_M, ASC_UPPER_N, ASC_UPPER_O, ASC_UPPER_P, ASC_UPPER_S, ASC_UPPER_T, ASC_UPPER_F, ASC_UPPER_B
+            __ANSIPrint_IsMusicStarter = _TRUE
+        CASE ASC_0 TO ASC_9, _ASC_SPACE, _ASC_HT
+            __ANSIPrint_IsMusicStarter = _TRUE
+        CASE ELSE
+            __ANSIPrint_IsMusicStarter = _FALSE
+    END SELECT
+END FUNCTION
+
+''' @brief Reads an optional unsigned decimal integer starting at scanPos in src, advancing scanPos.
+''' @param src Upper-cased MML source string.
+''' @param scanPos 1-based scan position (updated past consumed digits).
+''' @param hasNum Output flag set _TRUE if at least one digit was parsed.
+''' @return Parsed value saturated to _LONG_MAX.
+FUNCTION __ANSIPrint_ReadMMLNumber (src AS STRING, scanPos AS LONG, hasNum AS _BYTE) AS LONG
+    DIM srcLen AS LONG: srcLen = LEN(src)
+    DIM result AS LONG: result = 0
+    hasNum = _FALSE
+
+    DO WHILE scanPos <= srcLen
+        DIM c AS _UNSIGNED _BYTE: c = ASC(src, scanPos)
+        IF c >= ASC_0 _ANDALSO c <= ASC_9 THEN
+            hasNum = _TRUE
+            DIM d AS LONG: d = c - ASC_0
+            IF result <= (_LONG_MAX - d) \ 10 THEN
+                result = result * 10 + d
+            ELSE
+                result = _LONG_MAX
+            END IF
+            scanPos = scanPos + 1
+        ELSE
+            EXIT DO
+        END IF
+    LOOP
+
+    __ANSIPrint_ReadMMLNumber = result
+END FUNCTION
+
+''' @brief Sanitizes an ANSI Music payload to safe classic MML tokens, defaulting to MB unless MF is explicit.
+''' @param rawPayload Raw ANSI Music string captured between ESC[M and SO.
+''' @return Sanitized MML string ready for QB64-PE PLAY (empty if no playable content).
+FUNCTION __ANSIPrint_SanitizeMML (rawPayload AS STRING) AS STRING
+    DIM src AS STRING: src = UCASE$(rawPayload)
+    DIM srcLen AS LONG: srcLen = LEN(src)
+    DIM scanPos AS LONG: scanPos = 1
+    DIM body AS STRING: body = _STR_EMPTY
+    DIM hasMode AS _BYTE: hasMode = _FALSE
+    DIM hasPlayable AS _BYTE: hasPlayable = _FALSE
+    DIM hasNum AS _BYTE
+    DIM numVal AS LONG
+
+    DO WHILE scanPos <= srcLen
+        DIM c AS _UNSIGNED _BYTE: c = ASC(src, scanPos)
+        scanPos = scanPos + 1
+
+        SELECT CASE c
+            CASE _ASC_SPACE, _ASC_HT, _ASC_CR, _ASC_LF
+                ' Whitespace separators are safe to skip
+
+            CASE _ASC_LESSTHAN, _ASC_GREATERTHAN
+                body = body + CHR$(c)
+
+            CASE ASC_UPPER_A TO ASC_UPPER_G
+                body = body + CHR$(c)
+                hasPlayable = _TRUE
+                IF scanPos <= srcLen THEN
+                    DIM acc AS _UNSIGNED _BYTE: acc = ASC(src, scanPos)
+                    IF acc = _ASC_PLUS _ORELSE acc = _ASC_HASH _ORELSE acc = _ASC_MINUS THEN
+                        body = body + CHR$(acc)
+                        scanPos = scanPos + 1
+                    END IF
+                END IF
+                numVal = __ANSIPrint_ReadMMLNumber(src, scanPos, hasNum)
+                IF hasNum THEN
+                    numVal = _CLAMP(numVal, 1, 64)
+                    body = body + _TOSTR$(numVal)
+                END IF
+                DO WHILE scanPos <= srcLen _ANDALSO ASC(src, scanPos) = _ASC_FULLSTOP
+                    body = body + "."
+                    scanPos = scanPos + 1
+                LOOP
+
+            CASE ASC_UPPER_N
+                numVal = __ANSIPrint_ReadMMLNumber(src, scanPos, hasNum)
+                IF hasNum THEN
+                    numVal = _CLAMP(numVal, 0, 84)
+                    body = body + "N" + _TOSTR$(numVal)
+                    hasPlayable = _TRUE
+                    DO WHILE scanPos <= srcLen _ANDALSO ASC(src, scanPos) = _ASC_FULLSTOP
+                        body = body + "."
+                        scanPos = scanPos + 1
+                    LOOP
+                END IF
+
+            CASE ASC_UPPER_P, ASC_UPPER_R
+                body = body + CHR$(c)
+                hasPlayable = _TRUE
+                numVal = __ANSIPrint_ReadMMLNumber(src, scanPos, hasNum)
+                IF hasNum THEN
+                    numVal = _CLAMP(numVal, 1, 64)
+                    body = body + _TOSTR$(numVal)
+                END IF
+                DO WHILE scanPos <= srcLen _ANDALSO ASC(src, scanPos) = _ASC_FULLSTOP
+                    body = body + "."
+                    scanPos = scanPos + 1
+                LOOP
+
+            CASE ASC_UPPER_L
+                numVal = __ANSIPrint_ReadMMLNumber(src, scanPos, hasNum)
+                IF hasNum THEN
+                    numVal = _CLAMP(numVal, 1, 64)
+                    body = body + "L" + _TOSTR$(numVal)
+                END IF
+
+            CASE ASC_UPPER_O
+                numVal = __ANSIPrint_ReadMMLNumber(src, scanPos, hasNum)
+                IF hasNum THEN
+                    numVal = _CLAMP(numVal, 0, 6)
+                    body = body + "O" + _TOSTR$(numVal)
+                END IF
+
+            CASE ASC_UPPER_T
+                numVal = __ANSIPrint_ReadMMLNumber(src, scanPos, hasNum)
+                IF hasNum THEN
+                    numVal = _CLAMP(numVal, 32, 255)
+                    body = body + "T" + _TOSTR$(numVal)
+                END IF
+
+            CASE ASC_UPPER_M
+                IF scanPos <= srcLen THEN
+                    DIM modeChar AS _UNSIGNED _BYTE: modeChar = ASC(src, scanPos)
+                    SELECT CASE modeChar
+                        CASE ASC_UPPER_F, ASC_UPPER_B
+                            body = body + "M" + CHR$(modeChar)
+                            hasMode = _TRUE
+                            scanPos = scanPos + 1
+                        CASE ASC_UPPER_N, ASC_UPPER_L, ASC_UPPER_S
+                            body = body + "M" + CHR$(modeChar)
+                            scanPos = scanPos + 1
+                    END SELECT
+                END IF
+
+            CASE ELSE
+                ' Strip unknown characters and unsafe QB64 extensions (X, =, @, W, Y, /, \, ^, _, Q, V, S, etc.)
+        END SELECT
+    LOOP
+
+    IF NOT hasPlayable THEN
+        __ANSIPrint_SanitizeMML = _STR_EMPTY
+    ELSEIF hasMode THEN
+        __ANSIPrint_SanitizeMML = body
+    ELSE
+        __ANSIPrint_SanitizeMML = "MB" + body
+    END IF
+END FUNCTION
+
+''' @brief Plays the emulator's musicBuffer using sanitized MML when musicEnabled is _TRUE.
+''' @param emu ANSI emulator instance.
+SUB __ANSIPrint_PlayMusic (emu AS ANSIPrint)
+    IF NOT emu.musicEnabled THEN EXIT SUB
+    DIM safeMML AS STRING: safeMML = __ANSIPrint_SanitizeMML(emu.musicBuffer)
+    IF LEN(safeMML) > 0 THEN PLAY safeMML
+END SUB
+
+''' @brief Processes a completed OSC string payload (captures OSC 0/2 into windowTitle).
+''' @param emu ANSI emulator instance.
+SUB __ANSIPrint_HandleOSC (emu AS ANSIPrint)
+    DIM sepPos AS LONG: sepPos = INSTR(emu.stringBuffer, ";")
+    IF sepPos <= 1 THEN EXIT SUB
+    DIM oscCode AS STRING: oscCode = LEFT$(emu.stringBuffer, sepPos - 1)
+    IF oscCode = "0" _ORELSE oscCode = "2" THEN
+        emu.windowTitle = MID$(emu.stringBuffer, sepPos + 1)
+    END IF
+END SUB
+
+''' @brief Ensures CSI parameter arrays have at least targetSlot entries.
+''' @param emu ANSI emulator instance.
+''' @param targetSlot 1-based slot index required.
+SUB __ANSIPrint_EnsureArgSlot (emu AS ANSIPrint, targetSlot AS LONG)
+    DIM curCap AS LONG: curCap = UBOUND(emu.args)
+    IF targetSlot > curCap THEN
+        DIM newCap AS LONG: newCap = curCap * 2
+        IF newCap < __ANSIPRINT_INIT_ARGS THEN newCap = __ANSIPRINT_INIT_ARGS
+        DO WHILE newCap < targetSlot
+            newCap = newCap * 2
+        LOOP
+        REDIM _PRESERVE emu.args(1 TO newCap) AS LONG
+        REDIM _PRESERVE emu.argIsSub(1 TO newCap) AS _BYTE
+    END IF
+END SUB
+
+''' @brief Returns CSI argument idx (or defaultVal if omitted or zero).
+''' @param emu ANSI emulator instance.
+''' @param idx 1-based parameter slot.
+''' @param defaultVal Value returned when parameter is missing or zero.
+''' @return Resolved parameter value.
+FUNCTION __ANSIPrint_GetArg (emu AS ANSIPrint, idx AS LONG, defaultVal AS LONG) AS LONG
+    IF idx > emu.argIndex _ORELSE idx < 1 THEN
+        __ANSIPrint_GetArg = defaultVal
+    ELSEIF emu.args(idx) = 0 THEN
+        __ANSIPrint_GetArg = defaultVal
+    ELSE
+        __ANSIPrint_GetArg = emu.args(idx)
+    END IF
+END FUNCTION
+
+''' @brief Executes SGR (CSI ... m) supporting legacy, 256-color, RGB, colon subparameters, and text attributes.
+''' @param emu ANSI emulator instance.
+SUB __ANSIPrint_HandleSGR (emu AS ANSIPrint)
+    DIM count AS LONG: count = emu.argIndex
+    IF count < 1 THEN
+        count = 1
+        emu.args(1) = 0
+        emu.argIsSub(1) = _FALSE
+    END IF
+
+    DIM x AS LONG: x = 1
+    DO WHILE x <= count
+        DIM code AS LONG: code = emu.args(x)
+
+        ' Find end of colon subparameter group belonging to this SGR code
+        DIM groupEnd AS LONG: groupEnd = x
+        DO WHILE groupEnd < count _ANDALSO emu.argIsSub(groupEnd + 1)
+            groupEnd = groupEnd + 1
+        LOOP
+        DIM subCount AS LONG: subCount = groupEnd - x
+
+        SELECT CASE code
+            CASE 0
+                __ANSIPrint_ResetSGR emu
+
+            CASE 1
+                emu.attrs = (emu.attrs AND (NOT ANSIPRINT_ATTR_DIM)) OR ANSIPRINT_ATTR_BOLD
+
+            CASE 2
+                emu.attrs = (emu.attrs AND (NOT ANSIPRINT_ATTR_BOLD)) OR ANSIPRINT_ATTR_DIM
+
+            CASE 3
+                emu.attrs = emu.attrs OR ANSIPRINT_ATTR_ITALIC
+
+            CASE 4
+                emu.attrs = emu.attrs OR ANSIPRINT_ATTR_UNDERLINE
+
+            CASE 5, 6
+                emu.attrs = emu.attrs OR ANSIPRINT_ATTR_BLINK
+
+            CASE 7
+                emu.attrs = emu.attrs OR ANSIPRINT_ATTR_INVERT
+
+            CASE 8
+                emu.attrs = emu.attrs OR ANSIPRINT_ATTR_CONCEAL
+
+            CASE 9
+                emu.attrs = emu.attrs OR ANSIPRINT_ATTR_STRIKE
+
+            CASE 22
+                emu.attrs = emu.attrs AND (NOT (ANSIPRINT_ATTR_BOLD OR ANSIPRINT_ATTR_DIM))
+
+            CASE 23
+                emu.attrs = emu.attrs AND (NOT ANSIPRINT_ATTR_ITALIC)
+
+            CASE 24
+                emu.attrs = emu.attrs AND (NOT ANSIPRINT_ATTR_UNDERLINE)
+
+            CASE 25
+                emu.attrs = emu.attrs AND (NOT ANSIPRINT_ATTR_BLINK)
+
+            CASE 27
+                emu.attrs = emu.attrs AND (NOT ANSIPRINT_ATTR_INVERT)
+
+            CASE 28
+                emu.attrs = emu.attrs AND (NOT ANSIPRINT_ATTR_CONCEAL)
+
+            CASE 29
+                emu.attrs = emu.attrs AND (NOT ANSIPRINT_ATTR_STRIKE)
+
+            CASE 30 TO 37
+                emu.fgColor = code - 30
+                emu.fgMode = ANSIPRINT_COLOR_LEGACY16
+
+            CASE 38
+                IF subCount > 0 THEN
+                    IF emu.args(x + 1) = 2 THEN
+                        IF subCount >= 5 THEN
+                            emu.fgColor = _RGB32(emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 5) AND __ANSIPRINT_BYTE_MASK)
+                            emu.fgMode = ANSIPRINT_COLOR_RGB
+                        ELSEIF subCount = 4 THEN
+                            emu.fgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
+                            emu.fgMode = ANSIPRINT_COLOR_RGB
+                        END IF
+                    ELSEIF emu.args(x + 1) = 5 _ANDALSO subCount >= 2 THEN
+                        emu.fgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
+                        emu.fgMode = ANSIPRINT_COLOR_PALETTE256
+                    END IF
+                    x = groupEnd
+                ELSE
+                    DIM remArgs AS LONG: remArgs = count - x
+                    IF remArgs >= 4 _ANDALSO emu.args(x + 1) = 2 THEN
+                        emu.fgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
+                        emu.fgMode = ANSIPRINT_COLOR_RGB
+                        x = x + 4
+                    ELSEIF remArgs >= 2 _ANDALSO emu.args(x + 1) = 5 THEN
+                        emu.fgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
+                        emu.fgMode = ANSIPRINT_COLOR_PALETTE256
+                        x = x + 2
+                    ELSE
+                        EXIT DO
+                    END IF
+                END IF
+
+            CASE 39
+                emu.fgColor = __ANSIPRINT_DEFAULT_FG
+                emu.fgMode = ANSIPRINT_COLOR_LEGACY16
+
+            CASE 40 TO 47
+                emu.bgColor = code - 40
+                emu.bgMode = ANSIPRINT_COLOR_LEGACY16
+
+            CASE 48
+                IF subCount > 0 THEN
+                    IF emu.args(x + 1) = 2 THEN
+                        IF subCount >= 5 THEN
+                            emu.bgColor = _RGB32(emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 5) AND __ANSIPRINT_BYTE_MASK)
+                            emu.bgMode = ANSIPRINT_COLOR_RGB
+                        ELSEIF subCount = 4 THEN
+                            emu.bgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
+                            emu.bgMode = ANSIPRINT_COLOR_RGB
+                        END IF
+                    ELSEIF emu.args(x + 1) = 5 _ANDALSO subCount >= 2 THEN
+                        emu.bgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
+                        emu.bgMode = ANSIPRINT_COLOR_PALETTE256
+                    END IF
+                    x = groupEnd
+                ELSE
+                    DIM remBgArgs AS LONG: remBgArgs = count - x
+                    IF remBgArgs >= 4 _ANDALSO emu.args(x + 1) = 2 THEN
+                        emu.bgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
+                        emu.bgMode = ANSIPRINT_COLOR_RGB
+                        x = x + 4
+                    ELSEIF remBgArgs >= 2 _ANDALSO emu.args(x + 1) = 5 THEN
+                        emu.bgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
+                        emu.bgMode = ANSIPRINT_COLOR_PALETTE256
+                        x = x + 2
+                    ELSE
+                        EXIT DO
+                    END IF
+                END IF
+
+            CASE 49
+                emu.bgColor = __ANSIPRINT_DEFAULT_BG
+                emu.bgMode = ANSIPRINT_COLOR_LEGACY16
+
+            CASE 90 TO 97
+                emu.fgColor = 8 + code - 90
+                emu.fgMode = ANSIPRINT_COLOR_LEGACY16
+
+            CASE 100 TO 107
+                emu.bgColor = 8 + code - 100
+                emu.bgMode = ANSIPRINT_COLOR_LEGACY16
+        END SELECT
+
+        IF subCount > 0 _ANDALSO x < groupEnd THEN x = groupEnd
+        x = x + 1
+    LOOP
+END SUB
+
+''' @brief Dispatches a completed CSI sequence.
+''' @param emu ANSI emulator instance.
+''' @param finalByte Final CSI command byte (0x40..0x7E).
+''' @return _TRUE if handled normally and parser should return to TEXT, or _FALSE if caller transitioned state (MUSIC_CHECK).
+FUNCTION __ANSIPrint_HandleCSI (emu AS ANSIPrint, finalByte AS _UNSIGNED _BYTE) AS _BYTE
+    __ANSIPrint_HandleCSI = _TRUE
+
+    DIM n AS LONG, c AS LONG, i AS LONG
+    DIM eraseCell AS ANSIPrint_Cell
+
+    ' DEC private mode sequences (CSI ? ... h/l)
+    IF emu.privatePrefix = _ASC_QUESTION THEN
+        IF finalByte = __ANSIPRINT_CSI_SM _ORELSE finalByte = __ANSIPRINT_CSI_RM THEN
+            DIM isSet AS _BYTE: isSet = (finalByte = __ANSIPRINT_CSI_SM)
+            DIM pCount AS LONG: pCount = emu.argIndex
+            IF pCount < 1 THEN pCount = 1
+            FOR i = 1 TO pCount
+                SELECT CASE emu.args(i)
+                    CASE 7
+                        emu.autoWrap = isSet
+                    CASE 12
+                        emu.cursorBlink = isSet
+                        emu.cursorBlinkOn = _TRUE
+                        emu.cursorDirty = _TRUE
+                    CASE 25
+                        emu.cursorVisible = isSet
+                        emu.cursorDirty = _TRUE
+                    CASE 33
+                        ANSIPrint_SetIceColors emu, isSet
+                    CASE 47
+                        __ANSIPrint_SwitchAltScreen emu, isSet, _FALSE
+                    CASE 1049
+                        __ANSIPrint_SwitchAltScreen emu, isSet, _TRUE
+                END SELECT
+            NEXT i
+        END IF
+        EXIT FUNCTION
+    END IF
+
+    ' Ignore unknown private prefixes (e.g. '>' or '=')
+    IF emu.privatePrefix <> 0 THEN EXIT FUNCTION
+
+    ' Sequences requiring a specific intermediate byte
+    IF emu.intermediateByte = _ASC_SPACE _ANDALSO finalByte = __ANSIPRINT_CSI_DECSCUSR THEN
+        SELECT CASE emu.args(1)
+            CASE 0
+                emu.cursorShape = ANSIPRINT_CURSOR_DEFAULT
+                emu.cursorBlink = _TRUE
+            CASE 1
+                emu.cursorShape = ANSIPRINT_CURSOR_BLOCK
+                emu.cursorBlink = _TRUE
+            CASE 2
+                emu.cursorShape = ANSIPRINT_CURSOR_BLOCK
+                emu.cursorBlink = _FALSE
+            CASE 3
+                emu.cursorShape = ANSIPRINT_CURSOR_UNDERLINE
+                emu.cursorBlink = _TRUE
+            CASE 4
+                emu.cursorShape = ANSIPRINT_CURSOR_UNDERLINE
+                emu.cursorBlink = _FALSE
+            CASE 5
+                emu.cursorShape = ANSIPRINT_CURSOR_BAR
+                emu.cursorBlink = _TRUE
+            CASE 6
+                emu.cursorShape = ANSIPRINT_CURSOR_BAR
+                emu.cursorBlink = _FALSE
+        END SELECT
+        emu.cursorBlinkOn = _TRUE
+        emu.cursorDirty = _TRUE
+        EXIT FUNCTION
+    END IF
+
+    IF emu.intermediateByte = _ASC_EXCLAMATION _ANDALSO finalByte = __ANSIPRINT_CSI_DECSTR_KKR THEN
+        ' DECSTR soft terminal reset
+        __ANSIPrint_ResetSGR emu
+        emu.scrollTop = 1
+        emu.scrollBottom = emu.rows
+        emu.autoWrap = _TRUE
+        emu.pendingWrap = _FALSE
+        emu.cursorVisible = _TRUE
+        emu.cursorBlink = _TRUE
+        emu.cursorBlinkOn = _TRUE
+        emu.cursorShape = ANSIPRINT_CURSOR_DEFAULT
+        emu.cursorDirty = _TRUE
+        EXIT FUNCTION
+    END IF
+
+    IF emu.intermediateByte <> 0 THEN EXIT FUNCTION
+
+    SELECT CASE finalByte
+        CASE __ANSIPRINT_CSI_CUU
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            DIM minRow AS LONG: minRow = 1
+            IF emu.cursorRow >= emu.scrollTop THEN minRow = emu.scrollTop
+            IF n >= emu.cursorRow - minRow THEN emu.cursorRow = minRow ELSE emu.cursorRow = emu.cursorRow - n
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CUD, __ANSIPRINT_CSI_VPR
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            DIM maxRow AS LONG: maxRow = emu.rows
+            IF emu.cursorRow <= emu.scrollBottom THEN maxRow = emu.scrollBottom
+            IF n >= maxRow - emu.cursorRow THEN emu.cursorRow = maxRow ELSE emu.cursorRow = emu.cursorRow + n
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CUF, __ANSIPRINT_CSI_HPR
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            IF n >= emu.cols - emu.cursorCol THEN emu.cursorCol = emu.cols ELSE emu.cursorCol = emu.cursorCol + n
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CUB
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            IF n >= emu.cursorCol THEN emu.cursorCol = 1 ELSE emu.cursorCol = emu.cursorCol - n
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CNL
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            IF n >= emu.rows - emu.cursorRow THEN emu.cursorRow = emu.rows ELSE emu.cursorRow = emu.cursorRow + n
+            emu.cursorCol = 1
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CPL
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            IF n >= emu.cursorRow THEN emu.cursorRow = 1 ELSE emu.cursorRow = emu.cursorRow - n
+            emu.cursorCol = 1
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CHA, __ANSIPRINT_CSI_HPA
+            emu.pendingWrap = _FALSE
+            emu.cursorCol = _CLAMP(__ANSIPrint_GetArg(emu, 1, 1), 1, emu.cols)
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_VPA
+            emu.pendingWrap = _FALSE
+            emu.cursorRow = _CLAMP(__ANSIPrint_GetArg(emu, 1, 1), 1, emu.rows)
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CUP, __ANSIPRINT_CSI_HVP
+            emu.pendingWrap = _FALSE
+            emu.cursorRow = _CLAMP(__ANSIPrint_GetArg(emu, 1, 1), 1, emu.rows)
+            emu.cursorCol = _CLAMP(__ANSIPrint_GetArg(emu, 2, 1), 1, emu.cols)
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CHT
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            FOR i = 1 TO n
+                DIM nextTab AS LONG: nextTab = emu.cols
+                FOR c = emu.cursorCol + 1 TO emu.cols
+                    IF emu.tabStops(c) THEN
+                        nextTab = c
+                        EXIT FOR
+                    END IF
+                NEXT c
+                emu.cursorCol = nextTab
+                IF emu.cursorCol >= emu.cols THEN EXIT FOR
+            NEXT i
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_CBT
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            FOR i = 1 TO n
+                DIM prevTab AS LONG: prevTab = 1
+                FOR c = emu.cursorCol - 1 TO 1 STEP -1
+                    IF emu.tabStops(c) THEN
+                        prevTab = c
+                        EXIT FOR
+                    END IF
+                NEXT c
+                emu.cursorCol = prevTab
+                IF emu.cursorCol <= 1 THEN EXIT FOR
+            NEXT i
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_TBC
+            SELECT CASE emu.args(1)
+                CASE 0
+                    emu.tabStops(emu.cursorCol) = _FALSE
+                CASE 3
+                    FOR c = 1 TO emu.cols
+                        emu.tabStops(c) = _FALSE
+                    NEXT c
+            END SELECT
+
+        CASE __ANSIPRINT_CSI_ED
+            emu.pendingWrap = _FALSE
+            __ANSIPrint_MakeEraseCell emu, eraseCell
+            SELECT CASE emu.args(1)
+                CASE 0
+                    __ANSIPrint_FillCells emu, (emu.cursorRow - 1) * emu.cols + emu.cursorCol, emu.cols - emu.cursorCol + 1, eraseCell
+                    IF emu.cursorRow < emu.rows THEN
+                        __ANSIPrint_FillCells emu, emu.cursorRow * emu.cols + 1, (emu.rows - emu.cursorRow) * emu.cols, eraseCell
+                    END IF
+                    __ANSIPrint_MarkRowsDirty emu, emu.cursorRow, emu.rows
+                CASE 1
+                    IF emu.cursorRow > 1 THEN
+                        __ANSIPrint_FillCells emu, 1, (emu.cursorRow - 1) * emu.cols, eraseCell
+                    END IF
+                    __ANSIPrint_FillCells emu, (emu.cursorRow - 1) * emu.cols + 1, emu.cursorCol, eraseCell
+                    __ANSIPrint_MarkRowsDirty emu, 1, emu.cursorRow
+                CASE 2
+                    __ANSIPrint_FillCells emu, 1, emu.cols * emu.rows, eraseCell
+                    __ANSIPrint_MarkRowsDirty emu, 1, emu.rows
+                CASE 3
+                    __ANSIPrint_FillCells emu, 1, emu.cols * emu.rows, eraseCell
+                    emu.scrollRowCount = 0
+                    emu.scrollCellUsed = 0
+                    __ANSIPrint_MarkRowsDirty emu, 1, emu.rows
+                    emu.fullRedraw = _TRUE
+            END SELECT
+
+        CASE __ANSIPRINT_CSI_EL
+            emu.pendingWrap = _FALSE
+            __ANSIPrint_MakeEraseCell emu, eraseCell
+            SELECT CASE emu.args(1)
+                CASE 0
+                    __ANSIPrint_FillCells emu, (emu.cursorRow - 1) * emu.cols + emu.cursorCol, emu.cols - emu.cursorCol + 1, eraseCell
+                CASE 1
+                    __ANSIPrint_FillCells emu, (emu.cursorRow - 1) * emu.cols + 1, emu.cursorCol, eraseCell
+                CASE 2
+                    __ANSIPrint_FillCells emu, (emu.cursorRow - 1) * emu.cols + 1, emu.cols, eraseCell
+            END SELECT
+            emu.dirtyRows(emu.cursorRow) = _TRUE
+
+        CASE __ANSIPRINT_CSI_ECH
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            IF n > emu.cols - emu.cursorCol + 1 THEN n = emu.cols - emu.cursorCol + 1
+            __ANSIPrint_MakeEraseCell emu, eraseCell
+            __ANSIPrint_FillCells emu, (emu.cursorRow - 1) * emu.cols + emu.cursorCol, n, eraseCell
+            emu.dirtyRows(emu.cursorRow) = _TRUE
+
+        CASE __ANSIPRINT_CSI_ICH
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            IF n > emu.cols - emu.cursorCol + 1 THEN n = emu.cols - emu.cursorCol + 1
+            DIM rowBase AS LONG: rowBase = (emu.cursorRow - 1) * emu.cols
+            DIM moveLen AS LONG: moveLen = emu.cols - emu.cursorCol + 1 - n
+            IF moveLen > 0 THEN
+                __ANSIPrint_CopyCells emu, rowBase + emu.cursorCol, rowBase + emu.cursorCol + n, moveLen
+            END IF
+            __ANSIPrint_MakeEraseCell emu, eraseCell
+            __ANSIPrint_FillCells emu, rowBase + emu.cursorCol, n, eraseCell
+            emu.dirtyRows(emu.cursorRow) = _TRUE
+
+        CASE __ANSIPRINT_CSI_DCH
+            emu.pendingWrap = _FALSE
+            n = __ANSIPrint_GetArg(emu, 1, 1)
+            IF n > emu.cols - emu.cursorCol + 1 THEN n = emu.cols - emu.cursorCol + 1
+            DIM dchBase AS LONG: dchBase = (emu.cursorRow - 1) * emu.cols
+            DIM dchMove AS LONG: dchMove = emu.cols - emu.cursorCol + 1 - n
+            IF dchMove > 0 THEN
+                __ANSIPrint_CopyCells emu, dchBase + emu.cursorCol + n, dchBase + emu.cursorCol, dchMove
+            END IF
+            __ANSIPrint_MakeEraseCell emu, eraseCell
+            __ANSIPrint_FillCells emu, dchBase + emu.cols - n + 1, n, eraseCell
+            emu.dirtyRows(emu.cursorRow) = _TRUE
+
+        CASE __ANSIPRINT_CSI_IL
+            emu.pendingWrap = _FALSE
+            IF emu.cursorRow >= emu.scrollTop _ANDALSO emu.cursorRow <= emu.scrollBottom THEN
+                __ANSIPrint_ScrollDown emu, emu.cursorRow, emu.scrollBottom, __ANSIPrint_GetArg(emu, 1, 1)
+            END IF
+
+        CASE __ANSIPRINT_CSI_DL_MUS
+            IF emu.argIndex = 0 THEN
+                emu.parserState = __ANSIPRINT_ST_MUSIC_CHECK
+                __ANSIPrint_HandleCSI = _FALSE
+                EXIT FUNCTION
+            END IF
+            __ANSIPrint_DeleteLines emu, __ANSIPrint_GetArg(emu, 1, 1)
+
+        CASE __ANSIPRINT_CSI_SU
+            emu.pendingWrap = _FALSE
+            __ANSIPrint_ScrollUp emu, emu.scrollTop, emu.scrollBottom, __ANSIPrint_GetArg(emu, 1, 1)
+
+        CASE __ANSIPRINT_CSI_SD
+            emu.pendingWrap = _FALSE
+            __ANSIPrint_ScrollDown emu, emu.scrollTop, emu.scrollBottom, __ANSIPrint_GetArg(emu, 1, 1)
+
+        CASE __ANSIPRINT_CSI_DECSTBM
+            DIM newTop AS LONG: newTop = __ANSIPrint_GetArg(emu, 1, 1)
+            DIM newBot AS LONG: newBot = __ANSIPrint_GetArg(emu, 2, emu.rows)
+            IF newBot > emu.rows THEN newBot = emu.rows
+            IF newTop >= 1 _ANDALSO newTop < newBot THEN
+                emu.scrollTop = newTop
+                emu.scrollBottom = newBot
+            END IF
+            emu.cursorCol = 1
+            emu.cursorRow = 1
+            emu.pendingWrap = _FALSE
+            emu.cursorDirty = _TRUE
+
+        CASE __ANSIPRINT_CSI_SGR
+            __ANSIPrint_HandleSGR emu
+
+        CASE __ANSIPRINT_CSI_PABLODRAW
+            IF emu.argIndex = 4 THEN
+                DIM pabloRgb AS _UNSIGNED LONG
+                pabloRgb = _RGB32(emu.args(2) AND __ANSIPRINT_BYTE_MASK, emu.args(3) AND __ANSIPRINT_BYTE_MASK, emu.args(4) AND __ANSIPRINT_BYTE_MASK)
+                IF emu.args(1) = 0 THEN
+                    emu.bgColor = pabloRgb
+                    emu.bgMode = ANSIPRINT_COLOR_RGB
+                ELSE
+                    emu.fgColor = pabloRgb
+                    emu.fgMode = ANSIPRINT_COLOR_RGB
+                END IF
+            END IF
+
+        CASE __ANSIPRINT_CSI_SCP
+            IF emu.argIndex = 0 THEN
+                emu.scoCol = emu.cursorCol
+                emu.scoRow = emu.cursorRow
+                emu.scoPendingWrap = emu.pendingWrap
+            END IF
+
+        CASE __ANSIPRINT_CSI_RCP
+            IF emu.argIndex = 0 THEN
+                emu.cursorCol = _CLAMP(emu.scoCol, 1, emu.cols)
+                emu.cursorRow = _CLAMP(emu.scoRow, 1, emu.rows)
+                emu.pendingWrap = _FALSE
+                emu.cursorDirty = _TRUE
+            END IF
+
+        CASE __ANSIPRINT_CSI_DSR
+            SELECT CASE emu.args(1)
+                CASE 5
+                    emu.responseBuffer = emu.responseBuffer + _CHR_ESC + "[0n"
+                CASE 6
+                    emu.responseBuffer = emu.responseBuffer + _CHR_ESC + "[" + _TOSTR$(emu.cursorRow) + ";" + _TOSTR$(emu.cursorCol) + "R"
+            END SELECT
+
+        CASE __ANSIPRINT_CSI_DA
+            IF emu.args(1) = 0 THEN
+                emu.responseBuffer = emu.responseBuffer + _CHR_ESC + "[?1;2c"
+            END IF
+
+        CASE __ANSIPRINT_CSI_DECSTR_KKR
+            ' KKR / ANSI.SYS keyboard redefinition intentionally ignored
+    END SELECT
+END FUNCTION
+
+''' @brief Resolves a cell's effective RGB values and decoration flags for graphics-mode rendering.
+''' @param emu ANSI emulator instance.
+''' @param cell Cell to resolve.
+''' @param outFgRgb Effective 32-bit foreground RGB.
+''' @param outBgRgb Effective 32-bit background RGB.
+''' @param outUnderline _TRUE if underline should be drawn.
+''' @param outStrike _TRUE if strikethrough should be drawn.
+SUB __ANSIPrint_ResolveGfxCell (emu AS ANSIPrint, cell AS ANSIPrint_Cell, outFgRgb AS _UNSIGNED LONG, outBgRgb AS _UNSIGNED LONG, outUnderline AS _BYTE, outStrike AS _BYTE)
+    SHARED __ANSIPrint_ColorLUT() AS __ANSIPrint_BGRA
+
+    DIM fgIdx AS LONG, bgIdx AS LONG
+    DIM fgR AS LONG, fgG AS LONG, fgB AS LONG
+    DIM bgR AS LONG, bgG AS LONG, bgB AS LONG
+
+    IF cell.fgMode = ANSIPRINT_COLOR_RGB THEN
+        fgR = _RED32(cell.fgColor): fgG = _GREEN32(cell.fgColor): fgB = _BLUE32(cell.fgColor)
+    ELSEIF cell.fgMode = ANSIPRINT_COLOR_PALETTE256 THEN
+        fgIdx = cell.fgColor AND __ANSIPRINT_BYTE_MASK
+        fgR = __ANSIPrint_ColorLUT(fgIdx).redVal: fgG = __ANSIPrint_ColorLUT(fgIdx).greenVal: fgB = __ANSIPrint_ColorLUT(fgIdx).blueVal
+    ELSE
+        fgIdx = cell.fgColor AND 15
+        IF (cell.attrs AND ANSIPRINT_ATTR_BOLD) <> 0 _ANDALSO fgIdx < 8 THEN fgIdx = fgIdx + 8
+        fgR = __ANSIPrint_ColorLUT(fgIdx).redVal: fgG = __ANSIPrint_ColorLUT(fgIdx).greenVal: fgB = __ANSIPrint_ColorLUT(fgIdx).blueVal
+    END IF
+
+    IF cell.bgMode = ANSIPRINT_COLOR_RGB THEN
+        bgR = _RED32(cell.bgColor): bgG = _GREEN32(cell.bgColor): bgB = _BLUE32(cell.bgColor)
+    ELSEIF cell.bgMode = ANSIPRINT_COLOR_PALETTE256 THEN
+        bgIdx = cell.bgColor AND __ANSIPRINT_BYTE_MASK
+        bgR = __ANSIPrint_ColorLUT(bgIdx).redVal: bgG = __ANSIPrint_ColorLUT(bgIdx).greenVal: bgB = __ANSIPrint_ColorLUT(bgIdx).blueVal
+    ELSE
+        bgIdx = cell.bgColor AND 15
+        IF emu.iceColors _ANDALSO (cell.attrs AND ANSIPRINT_ATTR_BLINK) <> 0 _ANDALSO bgIdx < 8 THEN bgIdx = bgIdx + 8
+        bgR = __ANSIPrint_ColorLUT(bgIdx).redVal: bgG = __ANSIPrint_ColorLUT(bgIdx).greenVal: bgB = __ANSIPrint_ColorLUT(bgIdx).blueVal
+    END IF
+
+    IF (cell.attrs AND ANSIPRINT_ATTR_DIM) <> 0 THEN
+        fgR = fgR \ 2: fgG = fgG \ 2: fgB = fgB \ 2
+    END IF
+
+    IF (cell.attrs AND ANSIPRINT_ATTR_INVERT) <> 0 THEN
+        SWAP fgR, bgR
+        SWAP fgG, bgG
+        SWAP fgB, bgB
+    END IF
+
+    outFgRgb = _RGB(fgR, fgG, fgB)
+    outBgRgb = _RGB(bgR, bgG, bgB)
+    outUnderline = ((cell.attrs AND ANSIPRINT_ATTR_UNDERLINE) <> 0)
+    outStrike = ((cell.attrs AND ANSIPRINT_ATTR_STRIKE) <> 0)
+
+    DIM hideText AS _BYTE: hideText = ((cell.attrs AND ANSIPRINT_ATTR_CONCEAL) <> 0)
+    IF (NOT emu.iceColors) _ANDALSO (cell.attrs AND ANSIPRINT_ATTR_BLINK) <> 0 _ANDALSO (NOT emu.blinkPhase) THEN
+        hideText = _TRUE
+    END IF
+    IF hideText THEN
+        outFgRgb = outBgRgb
+        outUnderline = _FALSE
+        outStrike = _FALSE
+    END IF
+END SUB
+
+''' @brief Finds the nearest ANSI 0..15 palette index for an RGB triplet (used for SCREEN 0 quantization).
+''' @param rVal Red channel 0..255.
+''' @param gVal Green channel 0..255.
+''' @param bVal Blue channel 0..255.
+''' @return Nearest ANSI 0..15 index.
+FUNCTION __ANSIPrint_NearestAnsi16 (rVal AS LONG, gVal AS LONG, bVal AS LONG) AS _UNSIGNED _BYTE
+    SHARED __ANSIPrint_ColorLUT() AS __ANSIPrint_BGRA
+    DIM bestIdx AS _UNSIGNED _BYTE: bestIdx = 0
+    DIM bestDist AS LONG: bestDist = _LONG_MAX
+    DIM i AS LONG
+    FOR i = 0 TO 15
+        DIM dr AS LONG: dr = rVal - __ANSIPrint_ColorLUT(i).redVal
+        DIM dg AS LONG: dg = gVal - __ANSIPrint_ColorLUT(i).greenVal
+        DIM db AS LONG: db = bVal - __ANSIPrint_ColorLUT(i).blueVal
+        DIM dist AS LONG: dist = dr * dr + dg * dg + db * db
+        IF dist < bestDist THEN
+            bestDist = dist
+            bestIdx = i
+        END IF
+    NEXT i
+    __ANSIPrint_NearestAnsi16 = bestIdx
+END FUNCTION
+
+''' @brief Resolves a cell's effective VGA 0..15 foreground and background colors and blink flag for SCREEN 0.
+''' @param emu ANSI emulator instance.
+''' @param cell Cell to resolve.
+''' @param outFgVga Effective VGA foreground 0..15.
+''' @param outBgVga Effective VGA background 0..15.
+''' @param outBlinkBit _TRUE if attribute bit 7 should be set (blinking fg in blink mode, bright bg in iCE mode).
+SUB __ANSIPrint_ResolveS0Cell (emu AS ANSIPrint, cell AS ANSIPrint_Cell, outFgVga AS _UNSIGNED _BYTE, outBgVga AS _UNSIGNED _BYTE, outBlinkBit AS _BYTE)
+    SHARED __ANSIPrint_ColorLUT() AS __ANSIPrint_BGRA
+    SHARED __ANSIPrint_AnsiToVga() AS _UNSIGNED _BYTE
+
+    DIM fgAnsi AS _UNSIGNED _BYTE, bgAnsi AS _UNSIGNED _BYTE
+    IF cell.fgMode = ANSIPRINT_COLOR_RGB THEN
+        fgAnsi = __ANSIPrint_NearestAnsi16(_RED32(cell.fgColor), _GREEN32(cell.fgColor), _BLUE32(cell.fgColor))
+    ELSEIF cell.fgMode = ANSIPRINT_COLOR_PALETTE256 THEN
+        DIM fi AS LONG: fi = cell.fgColor AND __ANSIPRINT_BYTE_MASK
+        fgAnsi = __ANSIPrint_NearestAnsi16(__ANSIPrint_ColorLUT(fi).redVal, __ANSIPrint_ColorLUT(fi).greenVal, __ANSIPrint_ColorLUT(fi).blueVal)
+    ELSE
+        fgAnsi = cell.fgColor AND 15
+        IF (cell.attrs AND ANSIPRINT_ATTR_BOLD) <> 0 _ANDALSO fgAnsi < 8 THEN fgAnsi = fgAnsi + 8
+    END IF
+
+    IF cell.bgMode = ANSIPRINT_COLOR_RGB THEN
+        bgAnsi = __ANSIPrint_NearestAnsi16(_RED32(cell.bgColor), _GREEN32(cell.bgColor), _BLUE32(cell.bgColor))
+    ELSEIF cell.bgMode = ANSIPRINT_COLOR_PALETTE256 THEN
+        DIM bi AS LONG: bi = cell.bgColor AND __ANSIPRINT_BYTE_MASK
+        bgAnsi = __ANSIPrint_NearestAnsi16(__ANSIPrint_ColorLUT(bi).redVal, __ANSIPrint_ColorLUT(bi).greenVal, __ANSIPrint_ColorLUT(bi).blueVal)
+    ELSE
+        bgAnsi = cell.bgColor AND 15
+        IF emu.iceColors _ANDALSO (cell.attrs AND ANSIPRINT_ATTR_BLINK) <> 0 _ANDALSO bgAnsi < 8 THEN bgAnsi = bgAnsi + 8
+    END IF
+
+    IF (cell.attrs AND ANSIPRINT_ATTR_INVERT) <> 0 THEN SWAP fgAnsi, bgAnsi
+    IF (cell.attrs AND ANSIPRINT_ATTR_CONCEAL) <> 0 THEN fgAnsi = bgAnsi
+
+    outFgVga = __ANSIPrint_AnsiToVga(fgAnsi)
+    outBgVga = __ANSIPrint_AnsiToVga(bgAnsi)
+    IF emu.iceColors THEN
+        outBlinkBit = (outBgVga >= 8)
+        IF outBgVga >= 8 THEN outBgVga = outBgVga - 8
+    ELSE
+        outBlinkBit = ((cell.attrs AND ANSIPRINT_ATTR_BLINK) <> 0)
+        outBgVga = outBgVga AND 7
+    END IF
+END SUB
+
+''' @brief Fetches a cell at world coordinates (worldCol, worldRow), including scrollback (worldRow <= 0).
+''' @param emu ANSI emulator instance.
+''' @param worldCol 1-based world column.
+''' @param worldRow 1-based grid row, or <= 0 for scrollback history.
+''' @param blankCell Default blank cell used when out of bounds.
+''' @param cellOut Destination cell.
+SUB __ANSIPrint_FetchWorldCell (emu AS ANSIPrint, worldCol AS LONG, worldRow AS LONG, blankCell AS ANSIPrint_Cell, cellOut AS ANSIPrint_Cell)
+    IF worldCol < 1 THEN
+        cellOut = blankCell
+    ELSEIF worldRow <= 0 THEN
+        DIM sRow AS LONG: sRow = emu.scrollRowCount + worldRow
+        IF sRow >= 1 _ANDALSO sRow <= emu.scrollRowCount _ANDALSO worldCol <= emu.scrollLengths(sRow) THEN
+            cellOut = emu.scrollCells(emu.scrollOffsets(sRow) + worldCol - 1)
+        ELSE
+            cellOut = blankCell
+        END IF
+    ELSEIF worldRow <= emu.rows _ANDALSO worldCol <= emu.cols THEN
+        cellOut = emu.cells((worldRow - 1) * emu.cols + worldCol)
+    ELSE
+        cellOut = blankCell
+    END IF
+END SUB
+
+''' @brief Initializes (or reinitializes) an emulator instance with the given cell grid dimensions.
 ''' @param emu ANSI emulator instance to initialize.
-SUB ANSIPrint_InitializeEmulator (emu AS ANSIPrint)
-    IF emu.isInitialized THEN EXIT SUB
+''' @param cols Grid width in character columns (clamped to >= 1).
+''' @param rows Grid height in character rows (clamped to >= 1).
+SUB ANSIPrint_Create (emu AS ANSIPrint, cols AS LONG, rows AS LONG)
+    __ANSIPrint_InitColorLUT
+
+    emu.cols = cols
+    IF emu.cols < 1 THEN emu.cols = __ANSIPRINT_DEFAULT_COLS
+    emu.rows = rows
+    IF emu.rows < 1 THEN emu.rows = __ANSIPRINT_DEFAULT_ROWS
+
+    DIM totalCells AS LONG: totalCells = emu.cols * emu.rows
+    REDIM emu.cells(1 TO totalCells) AS ANSIPrint_Cell
+    REDIM emu.dirtyRows(1 TO emu.rows) AS _BYTE
+    REDIM emu.scrollCells(1 TO __ANSIPRINT_INIT_SCROLL_CELLS) AS ANSIPrint_Cell
+    REDIM emu.scrollOffsets(1 TO __ANSIPRINT_INIT_SCROLL_ROWS) AS _UNSIGNED LONG
+    REDIM emu.scrollLengths(1 TO __ANSIPRINT_INIT_SCROLL_ROWS) AS LONG
+    REDIM emu.altCells(1 TO 1) AS ANSIPrint_Cell
+    REDIM emu.args(1 TO __ANSIPRINT_INIT_ARGS) AS LONG
+    REDIM emu.argIsSub(1 TO __ANSIPRINT_INIT_ARGS) AS _BYTE
+
+    emu.scrollRowCount = 0
+    emu.scrollCellUsed = 0
+    emu.scrollbackLimit = 0
+    emu.altCols = 0
+    emu.altRows = 0
+    emu.altActive = _FALSE
+
+    emu.iceColors = _TRUE
+    emu.musicEnabled = _TRUE
+    emu.cursorVisible = _TRUE
+    emu.cursorBlink = _TRUE
+    emu.cursorShape = ANSIPRINT_CURSOR_DEFAULT
+    emu.isInitialized = _TRUE
+
+    ANSIPrint_Reset emu
+END SUB
+
+''' @brief Resets an emulator instance to defaults while preserving grid dimensions, musicEnabled, and scrollbackLimit.
+''' @param emu ANSI emulator instance to reset.
+SUB ANSIPrint_Reset (emu AS ANSIPrint)
+    IF NOT emu.isInitialized THEN
+        ANSIPrint_Create emu, __ANSIPRINT_DEFAULT_COLS, __ANSIPRINT_DEFAULT_ROWS
+        EXIT SUB
+    END IF
 
     __ANSIPrint_InitColorLUT
 
-    REDIM emu.args(1 TO __ANSIPRINT_ARG_COUNT) AS LONG
+    DIM blankCell AS ANSIPrint_Cell
+    __ANSIPrint_MakeBlankCell blankCell
+    __ANSIPrint_FillCells emu, 1, emu.cols * emu.rows, blankCell
+    __ANSIPrint_MarkRowsDirty emu, 1, emu.rows
+    __ANSIPrint_ResetTabStops emu
 
-    emu.parserState = __ANSIPRINT_STATE_TEXT
-    emu.argIndex = 0
-    emu.privatePrefix = 0
+    emu.scrollRowCount = 0
+    emu.scrollCellUsed = 0
+    emu.altActive = _FALSE
+    emu.altCols = 0
+    emu.altRows = 0
+    REDIM emu.altCells(1 TO 1) AS ANSIPrint_Cell
 
-    emu.fgColor = __ANSIPRINT_DEFAULT_FG
-    emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
-    emu.bgColor = __ANSIPRINT_DEFAULT_BG
-    emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
-
-    emu.isBold = _FALSE
-    emu.isBlink = _FALSE
-    emu.isInvert = _FALSE
+    emu.cursorCol = 1
+    emu.cursorRow = 1
+    emu.pendingWrap = _FALSE
+    emu.scrollTop = 1
+    emu.scrollBottom = emu.rows
     emu.autoWrap = _TRUE
-    emu.justWrapped = _FALSE
 
-    __ANSIPrint_ApplyColors emu
+    __ANSIPrint_ResetSGR emu
 
-    emu.decPos.col = POS(0)
-    emu.decPos.row = CSRLIN
-    emu.scoPos = emu.decPos
+    emu.blinkPhase = _TRUE
+    emu.cursorBlinkOn = _TRUE
+    emu.blinkTick = Time_GetMilliseconds
+    emu.cursorDirty = _TRUE
 
-    emu.lastChar = 0
-    emu.charsPerSecond = 0
+    __ANSIPrint_SaveState emu, emu.decState
+    __ANSIPrint_SaveState emu, emu.altSavedState
+    emu.scoCol = 1
+    emu.scoRow = 1
+    emu.scoPendingWrap = _FALSE
+
+    emu.windowTitle = _STR_EMPTY
     emu.musicBuffer = _STR_EMPTY
+    emu.responseBuffer = _STR_EMPTY
 
-    IF _PIXELSIZE = 0 THEN
-        _BLINK OFF
-    ELSE
-        _PRINTMODE _FILLBACKGROUND
+    emu.parserState = __ANSIPRINT_ST_TEXT
+    emu.argIndex = 0
+    REDIM emu.args(1 TO __ANSIPRINT_INIT_ARGS) AS LONG
+    REDIM emu.argIsSub(1 TO __ANSIPRINT_INIT_ARGS) AS _BYTE
+    emu.privatePrefix = 0
+    emu.intermediateByte = 0
+    emu.stringBuffer = _STR_EMPTY
+    emu.stringKind = __ANSIPRINT_STR_NONE
+
+    emu.fullRedraw = _TRUE
+    emu.lastViewLeft = 1
+    emu.lastViewTop = 1
+    emu.lastTargetImage = 0
+    emu.lastCursorDrawn = _FALSE
+    emu.lastCursorCol = 1
+    emu.lastCursorRow = 1
+END SUB
+
+''' @brief Resizes an emulator instance's cell grid while preserving overlapping cells and scrollback history.
+''' @param emu ANSI emulator instance to resize.
+''' @param cols New grid width in character columns (clamped to >= 1).
+''' @param rows New grid height in character rows (clamped to >= 1).
+SUB ANSIPrint_Resize (emu AS ANSIPrint, cols AS LONG, rows AS LONG)
+    IF NOT emu.isInitialized THEN
+        ANSIPrint_Create emu, cols, rows
+        EXIT SUB
     END IF
 
-    ' Keep _CONTROLCHR OFF so CP437 glyphs in 0..31 (e.g. 0x0F, 0x16, 0x1D, 0x1E, 0x1F) render properly
-    _CONTROLCHR OFF
+    DIM newCols AS LONG: newCols = cols
+    DIM newRows AS LONG: newRows = rows
+    IF newCols < 1 THEN newCols = 1
+    IF newRows < 1 THEN newRows = 1
+    IF newCols = emu.cols _ANDALSO newRows = emu.rows THEN EXIT SUB
 
-    emu.isInitialized = _TRUE
+    DIM oldCols AS LONG: oldCols = emu.cols
+    DIM oldRows AS LONG: oldRows = emu.rows
+    DIM copyCols AS LONG: copyCols = oldCols
+    IF newCols < copyCols THEN copyCols = newCols
+    DIM copyRows AS LONG: copyRows = oldRows
+    IF newRows < copyRows THEN copyRows = newRows
+
+    DIM blankCell AS ANSIPrint_Cell
+    __ANSIPrint_MakeBlankCell blankCell
+    DIM cBytes AS _UNSIGNED _OFFSET: cBytes = LEN(blankCell)
+    DIM newTotal AS LONG: newTotal = newCols * newRows
+
+    REDIM newCells(1 TO newTotal) AS ANSIPrint_Cell
+    DIM mNew AS _MEM: mNew = _MEM(newCells())
+    _MEMFILL mNew, mNew.OFFSET, newTotal * cBytes, blankCell
+    DIM mOld AS _MEM: mOld = _MEM(emu.cells())
+    DIM r AS LONG
+    FOR r = 1 TO copyRows
+        _MEMCOPY mOld, mOld.OFFSET + (r - 1) * oldCols * cBytes, copyCols * cBytes TO mNew, mNew.OFFSET + (r - 1) * newCols * cBytes
+    NEXT r
+    _MEMFREE mOld
+
+    REDIM emu.cells(1 TO newTotal) AS ANSIPrint_Cell
+    DIM mDst AS _MEM: mDst = _MEM(emu.cells())
+    _MEMCOPY mNew, mNew.OFFSET, newTotal * cBytes TO mDst, mDst.OFFSET
+    _MEMFREE mNew
+    _MEMFREE mDst
+
+    ' Also resize alternate screen buffer if allocated
+    IF emu.altCols > 0 _ANDALSO emu.altRows > 0 THEN
+        DIM aCopyCols AS LONG: aCopyCols = emu.altCols
+        IF newCols < aCopyCols THEN aCopyCols = newCols
+        DIM aCopyRows AS LONG: aCopyRows = emu.altRows
+        IF newRows < aCopyRows THEN aCopyRows = newRows
+        REDIM newAlt(1 TO newTotal) AS ANSIPrint_Cell
+        DIM mNewAlt AS _MEM: mNewAlt = _MEM(newAlt())
+        _MEMFILL mNewAlt, mNewAlt.OFFSET, newTotal * cBytes, blankCell
+        DIM mOldAlt AS _MEM: mOldAlt = _MEM(emu.altCells())
+        FOR r = 1 TO aCopyRows
+            _MEMCOPY mOldAlt, mOldAlt.OFFSET + (r - 1) * emu.altCols * cBytes, aCopyCols * cBytes TO mNewAlt, mNewAlt.OFFSET + (r - 1) * newCols * cBytes
+        NEXT r
+        _MEMFREE mOldAlt
+        REDIM emu.altCells(1 TO newTotal) AS ANSIPrint_Cell
+        DIM mDstAlt AS _MEM: mDstAlt = _MEM(emu.altCells())
+        _MEMCOPY mNewAlt, mNewAlt.OFFSET, newTotal * cBytes TO mDstAlt, mDstAlt.OFFSET
+        _MEMFREE mNewAlt
+        _MEMFREE mDstAlt
+        emu.altCols = newCols
+        emu.altRows = newRows
+    END IF
+
+    ' Preserve existing tab stops and initialize newly exposed columns
+    REDIM _PRESERVE emu.tabStops(1 TO newCols) AS _BYTE
+    DIM c AS LONG
+    FOR c = oldCols + 1 TO newCols
+        emu.tabStops(c) = (((c - 1) MOD __ANSIPRINT_TAB_WIDTH) = 0)
+    NEXT c
+
+    emu.cols = newCols
+    emu.rows = newRows
+    REDIM emu.dirtyRows(1 TO newRows) AS _BYTE
+    __ANSIPrint_MarkRowsDirty emu, 1, newRows
+
+    emu.cursorCol = _CLAMP(emu.cursorCol, 1, newCols)
+    emu.cursorRow = _CLAMP(emu.cursorRow, 1, newRows)
+    emu.pendingWrap = _FALSE
+    emu.scrollTop = 1
+    emu.scrollBottom = newRows
+    emu.fullRedraw = _TRUE
+    emu.cursorDirty = _TRUE
 END SUB
 
-''' @brief Resets an emulator instance to its default state.
-''' @param emu ANSI emulator instance to reset.
-SUB ANSIPrint_ResetEmulator (emu AS ANSIPrint)
-    emu.isInitialized = _FALSE
-    ANSIPrint_InitializeEmulator emu
+''' @brief Clears the active screen grid to default cells and moves the cursor to (1, 1).
+''' @param emu ANSI emulator instance to clear.
+SUB ANSIPrint_Clear (emu AS ANSIPrint)
+    IF NOT emu.isInitialized THEN EXIT SUB
+    DIM blankCell AS ANSIPrint_Cell
+    __ANSIPrint_MakeBlankCell blankCell
+    __ANSIPrint_FillCells emu, 1, emu.cols * emu.rows, blankCell
+    __ANSIPrint_MarkRowsDirty emu, 1, emu.rows
+    emu.cursorCol = 1
+    emu.cursorRow = 1
+    emu.pendingWrap = _FALSE
+    emu.fullRedraw = _TRUE
+    emu.cursorDirty = _TRUE
 END SUB
 
-''' @brief Sets the emulation playback speed for an emulator instance.
+''' @brief Enables or disables iCE colors (SGR 5/6 selects bright background instead of blinking text).
 ''' @param emu ANSI emulator instance to configure.
-''' @param charsPerSecond Rendering speed in characters per second (<= 0 disables throttling).
-SUB ANSIPrint_SetEmulationSpeed (emu AS ANSIPrint, charsPerSecond AS LONG)
-    emu.charsPerSecond = charsPerSecond
+''' @param enabled _TRUE for iCE colors (default), _FALSE for blinking text.
+SUB ANSIPrint_SetIceColors (emu AS ANSIPrint, enabled AS _BYTE)
+    DIM normVal AS _BYTE: normVal = (enabled <> 0)
+    IF emu.iceColors <> normVal THEN
+        emu.iceColors = normVal
+        emu.fullRedraw = _TRUE
+    END IF
 END SUB
 
-''' @brief Processes a single byte through an ANSI escape sequence emulator instance.
-''' @param emu ANSI emulator instance holding parser and attribute state.
+''' @brief Enables or disables ANSI Music (ESC[M...SO) playback and BEL audio for this instance.
+''' @param emu ANSI emulator instance to configure.
+''' @param enabled _TRUE to enable playback (default), _FALSE to keep silent while still capturing musicBuffer.
+SUB ANSIPrint_SetMusicEnabled (emu AS ANSIPrint, enabled AS _BYTE)
+    emu.musicEnabled = (enabled <> 0)
+END SUB
+
+''' @brief Shows or hides the cursor when rendering.
+''' @param emu ANSI emulator instance to configure.
+''' @param isVisible _TRUE to show the cursor, _FALSE to hide it.
+SUB ANSIPrint_SetCursorVisible (emu AS ANSIPrint, isVisible AS _BYTE)
+    DIM normVal AS _BYTE: normVal = (isVisible <> 0)
+    IF emu.cursorVisible <> normVal THEN
+        emu.cursorVisible = normVal
+        emu.cursorDirty = _TRUE
+    END IF
+END SUB
+
+''' @brief Enables or disables cursor blinking when rendering.
+''' @param emu ANSI emulator instance to configure.
+''' @param enabled _TRUE for blinking cursor, _FALSE for steady cursor.
+SUB ANSIPrint_SetCursorBlink (emu AS ANSIPrint, enabled AS _BYTE)
+    DIM normVal AS _BYTE: normVal = (enabled <> 0)
+    IF emu.cursorBlink <> normVal THEN
+        emu.cursorBlink = normVal
+        emu.cursorBlinkOn = _TRUE
+        emu.cursorDirty = _TRUE
+    END IF
+END SUB
+
+''' @brief Sets the maximum number of retained scrollback rows (0 = unlimited).
+''' @param emu ANSI emulator instance to configure.
+''' @param maxRows Maximum scrollback rows (<= 0 means unlimited).
+SUB ANSIPrint_SetScrollbackLimit (emu AS ANSIPrint, maxRows AS LONG)
+    IF maxRows <= 0 THEN
+        emu.scrollbackLimit = 0
+    ELSE
+        emu.scrollbackLimit = maxRows
+    END IF
+END SUB
+
+''' @brief Feeds a single raw byte into the ANSI emulator state machine (non-blocking).
+''' @param emu ANSI emulator instance.
 ''' @param ch Next byte from the ANSI stream.
-''' @return _TRUE to continue processing, or _FALSE once EOF (SUB) has been reached.
-''' @note Call ANSIPrint_InitializeEmulator or ANSIPrint_ResetEmulator before streaming bytes.
-FUNCTION ANSIPrint_PrintCharacter (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _BYTE
-    ANSIPrint_PrintCharacter = _TRUE
+''' @return _TRUE to continue streaming, or _FALSE once EOF (SUB / 0x1A) has been reached.
+FUNCTION ANSIPrint_WriteByte (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _BYTE
+    IF NOT emu.isInitialized THEN ANSIPrint_Create emu, __ANSIPRINT_DEFAULT_COLS, __ANSIPRINT_DEFAULT_ROWS
 
-    DIM x AS LONG, y AS LONG, z AS LONG
+    ANSIPrint_WriteByte = _TRUE
+    DIM reprocess AS _BYTE
 
-    SELECT CASE emu.parserState
-        CASE __ANSIPRINT_STATE_TEXT
-            SELECT CASE ch
-                CASE _ASC_SUB
-                    emu.justWrapped = _FALSE
-                    emu.parserState = __ANSIPRINT_STATE_END
+    DO
+        reprocess = _FALSE
 
-                CASE _ASC_BEL
-                    BEEP
+        SELECT CASE emu.parserState
+            CASE __ANSIPRINT_ST_TEXT
+                SELECT CASE ch
+                    CASE _ASC_SUB
+                        emu.pendingWrap = _FALSE
+                        emu.parserState = __ANSIPRINT_ST_END
+                        ANSIPrint_WriteByte = _FALSE
+                        EXIT FUNCTION
 
-                CASE _ASC_BS
-                    emu.justWrapped = _FALSE
-                    x = POS(0) - 1
-                    IF x > 0 THEN LOCATE CSRLIN, x
+                    CASE _ASC_BEL
+                        IF emu.musicEnabled THEN BEEP
 
-                CASE _ASC_HT
-                    emu.justWrapped = _FALSE
-                    z = ANSIPrint_GetTextCanvasWidth
-                    x = ((POS(0) - 1) \ __ANSIPRINT_TAB_WIDTH + 1) * __ANSIPRINT_TAB_WIDTH + 1
-                    IF x > z THEN x = z
-                    LOCATE CSRLIN, x
-
-                CASE _ASC_LF
-                    IF NOT (emu.justWrapped _ANDALSO emu.lastChar = _ASC_CR) THEN
-                        y = CSRLIN
-                        x = POS(0)
-                        IF y < ANSIPrint_GetTextCanvasHeight THEN
-                            LOCATE y + 1, x
-                        ELSE
-                            _CONTROLCHR ON
-                            PRINT CHR$(_ASC_LF);
-                            _CONTROLCHR OFF
-                            LOCATE y, x
+                    CASE _ASC_BS
+                        emu.pendingWrap = _FALSE
+                        IF emu.cursorCol > 1 THEN
+                            emu.cursorCol = emu.cursorCol - 1
+                            emu.cursorDirty = _TRUE
                         END IF
-                    END IF
-                    emu.justWrapped = _FALSE
 
-                CASE _ASC_FF
-                    emu.justWrapped = _FALSE
-                    LOCATE 1, 1
-
-                CASE _ASC_CR
-                    LOCATE CSRLIN, 1
-
-                CASE _ASC_ESC
-                    emu.justWrapped = _FALSE
-                    emu.parserState = __ANSIPRINT_STATE_BEGIN
-
-                CASE ELSE
-                    __ANSIPrint_EmitChar emu, ch
-            END SELECT
-
-        CASE __ANSIPRINT_STATE_MUSIC
-            SELECT CASE ch
-                CASE _ASC_SO
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
-
-                CASE _ASC_SUB
-                    emu.parserState = __ANSIPRINT_STATE_END
-
-                CASE _ASC_ESC
-                    emu.parserState = __ANSIPRINT_STATE_BEGIN
-
-                CASE ELSE
-                    emu.musicBuffer = emu.musicBuffer + CHR$(ch)
-            END SELECT
-
-        CASE __ANSIPRINT_STATE_BEGIN
-            SELECT CASE ch
-                CASE _ASC_SUB
-                    emu.parserState = __ANSIPRINT_STATE_END
-
-                CASE _ASC_ESC
-                    ' Stay in BEGIN state to start a fresh escape sequence
-
-                CASE IS < _ASC_SPACE
-                    __ANSIPrint_EmitChar emu, ch
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
-
-                CASE __ANSIPRINT_ESC_DECSC
-                    emu.decPos.col = POS(0)
-                    emu.decPos.row = CSRLIN
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
-
-                CASE __ANSIPRINT_ESC_DECSR
-                    x = _CLAMP(emu.decPos.col, 1, ANSIPrint_GetTextCanvasWidth)
-                    y = _CLAMP(emu.decPos.row, 1, ANSIPrint_GetTextCanvasHeight)
-                    LOCATE y, x
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
-
-                CASE __ANSIPRINT_ESC_RI
-                    y = CSRLIN - 1
-                    IF y > 0 THEN LOCATE y, POS(0)
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
-
-                CASE __ANSIPRINT_ESC_CSI
-                    REDIM emu.args(1 TO UBOUND(emu.args)) AS LONG
-                    emu.argIndex = 0
-                    emu.privatePrefix = 0
-                    emu.parserState = __ANSIPRINT_STATE_SEQUENCE
-
-                CASE ELSE
-                    ' Gracefully ignore unsupported escape sequences
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
-            END SELECT
-
-        CASE __ANSIPRINT_STATE_SEQUENCE
-            SELECT CASE ch
-                CASE _ASC_SUB
-                    emu.parserState = __ANSIPRINT_STATE_END
-
-                CASE _ASC_ESC
-                    emu.parserState = __ANSIPRINT_STATE_BEGIN
-
-                CASE ASC_0 TO _ASC_QUESTION
-                    SELECT CASE ch
-                        CASE ASC_0 TO ASC_9
-                            IF emu.argIndex < 1 THEN emu.argIndex = 1
-                            DIM digit AS LONG: digit = ch - ASC_0
-                            IF emu.args(emu.argIndex) <= (_LONG_MAX - digit) \ 10 THEN
-                                emu.args(emu.argIndex) = emu.args(emu.argIndex) * 10 + digit
-                            ELSE
-                                emu.args(emu.argIndex) = _LONG_MAX
+                    CASE _ASC_HT
+                        emu.pendingWrap = _FALSE
+                        DIM c AS LONG
+                        DIM targetCol AS LONG: targetCol = emu.cols
+                        FOR c = emu.cursorCol + 1 TO emu.cols
+                            IF emu.tabStops(c) THEN
+                                targetCol = c
+                                EXIT FOR
                             END IF
+                        NEXT c
+                        emu.cursorCol = targetCol
+                        emu.cursorDirty = _TRUE
 
-                        CASE _ASC_SEMICOLON
-                            IF emu.argIndex < 1 THEN emu.argIndex = 1
-                            emu.argIndex = emu.argIndex + 1
-                            IF emu.argIndex > UBOUND(emu.args) THEN
-                                REDIM _PRESERVE emu.args(1 TO UBOUND(emu.args) * 2) AS LONG
-                            END IF
+                    CASE _ASC_LF
+                        __ANSIPrint_LineFeed emu
 
-                        CASE _ASC_EQUAL, _ASC_GREATERTHAN, _ASC_QUESTION
-                            emu.privatePrefix = ch
+                    CASE _ASC_FF
+                        ANSIPrint_Clear emu
 
-                        CASE ELSE
-                            ' Ignore unsupported parameter separators (e.g., ':')
-                    END SELECT
+                    CASE _ASC_CR
+                        emu.pendingWrap = _FALSE
+                        emu.cursorCol = 1
+                        emu.cursorDirty = _TRUE
 
-                CASE _ASC_SPACE TO _ASC_FORWARDSLASH
-                    ' Ignore intermediate bytes
+                    CASE _ASC_ESC
+                        emu.pendingWrap = _FALSE
+                        emu.parserState = __ANSIPRINT_ST_BEGIN
 
-                CASE _ASC_ATSIGN TO _ASC_TILDE
-                    SELECT CASE ch
-                        CASE __ANSIPRINT_ESC_CSI_SM, __ANSIPRINT_ESC_CSI_RM
-                            IF emu.argIndex <= 1 THEN
-                                SELECT CASE emu.args(1)
-                                    CASE 7
-                                        emu.autoWrap = (ch = __ANSIPRINT_ESC_CSI_SM)
+                    CASE ELSE
+                        __ANSIPrint_EmitChar emu, ch
+                END SELECT
 
-                                    CASE 25
-                                        IF ch = __ANSIPRINT_ESC_CSI_SM THEN
-                                            LOCATE , , 1
-                                        ELSE
-                                            LOCATE , , 0
-                                        END IF
-                                END SELECT
-                            END IF
+            CASE __ANSIPRINT_ST_MUSIC_CHECK
+                IF ch = _ASC_SUB THEN
+                    __ANSIPrint_DeleteLines emu, 1
+                    emu.parserState = __ANSIPRINT_ST_END
+                    ANSIPrint_WriteByte = _FALSE
+                    EXIT FUNCTION
+                ELSEIF ch = _ASC_ESC THEN
+                    __ANSIPrint_DeleteLines emu, 1
+                    emu.parserState = __ANSIPRINT_ST_BEGIN
+                ELSEIF __ANSIPrint_IsMusicStarter(ch) THEN
+                    emu.musicBuffer = CHR$(ch)
+                    emu.parserState = __ANSIPRINT_ST_MUSIC
+                ELSE
+                    __ANSIPrint_DeleteLines emu, 1
+                    emu.parserState = __ANSIPRINT_ST_TEXT
+                    reprocess = _TRUE
+                END IF
 
-                        CASE __ANSIPRINT_ESC_CSI_ED
-                            IF emu.argIndex <= 1 THEN
-                                SELECT CASE emu.args(1)
-                                    CASE 0
-                                        ANSIPrint_ClearTextCanvasArea POS(0), CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
-                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN + 1, ANSIPrint_GetTextCanvasWidth, ANSIPrint_GetTextCanvasHeight
+            CASE __ANSIPRINT_ST_MUSIC
+                SELECT CASE ch
+                    CASE _ASC_SO
+                        __ANSIPrint_PlayMusic emu
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                                    CASE 1
-                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN, POS(0), CSRLIN
-                                        ANSIPrint_ClearTextCanvasArea 1, 1, ANSIPrint_GetTextCanvasWidth, CSRLIN - 1
+                    CASE _ASC_SUB
+                        emu.parserState = __ANSIPRINT_ST_END
+                        ANSIPrint_WriteByte = _FALSE
+                        EXIT FUNCTION
 
-                                    CASE 2
-                                        CLS
+                    CASE _ASC_ESC
+                        emu.parserState = __ANSIPRINT_ST_BEGIN
 
-                                    CASE 3
-                                        ANSIPrint_ClearTextCanvasArea 1, 1, ANSIPrint_GetTextCanvasWidth, ANSIPrint_GetTextCanvasHeight
-                                END SELECT
-                            END IF
+                    CASE ELSE
+                        emu.musicBuffer = emu.musicBuffer + CHR$(ch)
+                END SELECT
 
-                        CASE __ANSIPRINT_ESC_CSI_EL
-                            IF emu.argIndex <= 1 THEN
-                                SELECT CASE emu.args(1)
-                                    CASE 0
-                                        ANSIPrint_ClearTextCanvasArea POS(0), CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
+            CASE __ANSIPRINT_ST_BEGIN
+                SELECT CASE ch
+                    CASE _ASC_SUB
+                        emu.parserState = __ANSIPRINT_ST_END
+                        ANSIPrint_WriteByte = _FALSE
+                        EXIT FUNCTION
 
-                                    CASE 1
-                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN, POS(0), CSRLIN
+                    CASE _ASC_ESC
+                        ' Stay in BEGIN to start a fresh escape sequence
 
-                                    CASE 2
-                                        ANSIPrint_ClearTextCanvasArea 1, CSRLIN, ANSIPrint_GetTextCanvasWidth, CSRLIN
-                                END SELECT
-                            END IF
+                    CASE IS < _ASC_SPACE
+                        __ANSIPrint_EmitChar emu, ch
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                        CASE __ANSIPRINT_ESC_CSI_ECH
-                            IF emu.argIndex <= 1 THEN
-                                z = emu.args(1)
-                                IF z < 1 THEN z = 1
-                                x = POS(0)
-                                y = ANSIPrint_GetTextCanvasWidth
-                                IF z > y - x + 1 THEN z = y - x + 1
-                                ANSIPrint_ClearTextCanvasArea x, CSRLIN, x + z - 1, CSRLIN
-                            END IF
+                    CASE __ANSIPRINT_ESC_DECSC
+                        __ANSIPrint_SaveState emu, emu.decState
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                        CASE __ANSIPRINT_ESC_CSI_DL_MUS
-                            IF emu.argIndex = 0 THEN
-                                emu.musicBuffer = _STR_EMPTY
-                                emu.parserState = __ANSIPRINT_STATE_MUSIC
-                                emu.lastChar = ch
-                                EXIT FUNCTION
-                            END IF
+                    CASE __ANSIPRINT_ESC_DECSR
+                        __ANSIPrint_RestoreState emu, emu.decState
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                        CASE __ANSIPRINT_ESC_CSI_SGR
-                            x = 1
-                            IF emu.argIndex < 1 THEN emu.argIndex = 1
+                    CASE __ANSIPRINT_ESC_IND
+                        __ANSIPrint_LineFeed emu
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                            DO WHILE x <= emu.argIndex
-                                SELECT CASE emu.args(x)
-                                    CASE 0
-                                        emu.fgColor = __ANSIPRINT_DEFAULT_FG
-                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        emu.bgColor = __ANSIPRINT_DEFAULT_BG
-                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        emu.isBold = _FALSE
-                                        emu.isBlink = _FALSE
-                                        emu.isInvert = _FALSE
-                                        __ANSIPrint_ApplyColors emu
+                    CASE __ANSIPRINT_ESC_NEL
+                        emu.cursorCol = 1
+                        __ANSIPrint_LineFeed emu
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                                    CASE 1
-                                        emu.isBold = _TRUE
-                                        IF emu.fgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.fgColor < 8 THEN
-                                            emu.fgColor = emu.fgColor + 8
-                                        END IF
-                                        __ANSIPrint_ApplyColors emu
+                    CASE __ANSIPRINT_ESC_HTS
+                        emu.tabStops(emu.cursorCol) = _TRUE
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                                    CASE 2, 22
-                                        emu.isBold = _FALSE
-                                        IF emu.fgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.fgColor > 7 THEN
-                                            emu.fgColor = emu.fgColor - 8
-                                        END IF
-                                        __ANSIPrint_ApplyColors emu
+                    CASE __ANSIPRINT_ESC_RI
+                        emu.pendingWrap = _FALSE
+                        IF emu.cursorRow = emu.scrollTop THEN
+                            __ANSIPrint_ScrollDown emu, emu.scrollTop, emu.scrollBottom, 1
+                        ELSEIF emu.cursorRow > 1 THEN
+                            emu.cursorRow = emu.cursorRow - 1
+                        END IF
+                        emu.cursorDirty = _TRUE
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                                    CASE 5, 6
-                                        emu.isBlink = _TRUE
-                                        IF emu.bgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.bgColor < 8 THEN
-                                            emu.bgColor = emu.bgColor + 8
-                                        END IF
-                                        __ANSIPrint_ApplyColors emu
+                    CASE __ANSIPRINT_ESC_RIS
+                        ANSIPrint_Reset emu
 
-                                    CASE 7
-                                        IF NOT emu.isInvert THEN
-                                            emu.isInvert = _TRUE
-                                            __ANSIPrint_ApplyColors emu
-                                        END IF
+                    CASE __ANSIPRINT_ESC_CSI
+                        REDIM emu.args(1 TO UBOUND(emu.args)) AS LONG
+                        REDIM emu.argIsSub(1 TO UBOUND(emu.argIsSub)) AS _BYTE
+                        emu.argIndex = 0
+                        emu.privatePrefix = 0
+                        emu.intermediateByte = 0
+                        emu.parserState = __ANSIPRINT_ST_CSI
 
-                                    CASE 25
-                                        emu.isBlink = _FALSE
-                                        IF emu.bgMode = __ANSIPRINT_COLOR_LEGACY16 _ANDALSO emu.bgColor > 7 THEN
-                                            emu.bgColor = emu.bgColor - 8
-                                        END IF
-                                        __ANSIPrint_ApplyColors emu
+                    CASE __ANSIPRINT_ESC_OSC
+                        emu.stringKind = __ANSIPRINT_STR_OSC
+                        emu.stringBuffer = _STR_EMPTY
+                        emu.parserState = __ANSIPRINT_ST_STRING
 
-                                    CASE 27
-                                        IF emu.isInvert THEN
-                                            emu.isInvert = _FALSE
-                                            __ANSIPrint_ApplyColors emu
-                                        END IF
+                    CASE __ANSIPRINT_ESC_DCS
+                        emu.stringKind = __ANSIPRINT_STR_DCS
+                        emu.stringBuffer = _STR_EMPTY
+                        emu.parserState = __ANSIPRINT_ST_STRING
 
-                                    CASE 30 TO 37
-                                        emu.fgColor = emu.args(x) - 30
-                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        IF emu.isBold THEN emu.fgColor = emu.fgColor + 8
-                                        __ANSIPrint_ApplyColors emu
+                    CASE __ANSIPRINT_ESC_SOS
+                        emu.stringKind = __ANSIPRINT_STR_SOS
+                        emu.stringBuffer = _STR_EMPTY
+                        emu.parserState = __ANSIPRINT_ST_STRING
 
-                                    CASE 38
-                                        z = emu.argIndex - x
+                    CASE __ANSIPRINT_ESC_PM
+                        emu.stringKind = __ANSIPRINT_STR_PM
+                        emu.stringBuffer = _STR_EMPTY
+                        emu.parserState = __ANSIPRINT_ST_STRING
 
-                                        IF z >= 4 _ANDALSO emu.args(x + 1) = 2 THEN
-                                            emu.fgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
-                                            emu.fgMode = __ANSIPRINT_COLOR_RGB
-                                            __ANSIPrint_ApplyColors emu
-                                            x = x + 4
-                                        ELSEIF z >= 2 _ANDALSO emu.args(x + 1) = 5 THEN
-                                            emu.fgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
-                                            emu.fgMode = __ANSIPRINT_COLOR_PALETTE256
-                                            __ANSIPrint_ApplyColors emu
-                                            x = x + 2
-                                        ELSE
-                                            EXIT DO
-                                        END IF
+                    CASE __ANSIPRINT_ESC_APC
+                        emu.stringKind = __ANSIPRINT_STR_APC
+                        emu.stringBuffer = _STR_EMPTY
+                        emu.parserState = __ANSIPRINT_ST_STRING
 
-                                    CASE 39
-                                        emu.fgColor = __ANSIPRINT_DEFAULT_FG
-                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        IF emu.isBold THEN emu.fgColor = emu.fgColor + 8
-                                        __ANSIPrint_ApplyColors emu
+                    CASE ELSE
+                        emu.parserState = __ANSIPRINT_ST_TEXT
+                END SELECT
 
-                                    CASE 40 TO 47
-                                        emu.bgColor = emu.args(x) - 40
-                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        IF emu.isBlink THEN emu.bgColor = emu.bgColor + 8
-                                        __ANSIPrint_ApplyColors emu
+            CASE __ANSIPRINT_ST_CSI
+                SELECT CASE ch
+                    CASE _ASC_SUB
+                        emu.parserState = __ANSIPRINT_ST_END
+                        ANSIPrint_WriteByte = _FALSE
+                        EXIT FUNCTION
 
-                                    CASE 48
-                                        z = emu.argIndex - x
+                    CASE _ASC_ESC
+                        emu.parserState = __ANSIPRINT_ST_BEGIN
 
-                                        IF z >= 4 _ANDALSO emu.args(x + 1) = 2 THEN
-                                            emu.bgColor = _RGB32(emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 3) AND __ANSIPRINT_BYTE_MASK, emu.args(x + 4) AND __ANSIPRINT_BYTE_MASK)
-                                            emu.bgMode = __ANSIPRINT_COLOR_RGB
-                                            __ANSIPrint_ApplyColors emu
-                                            x = x + 4
-                                        ELSEIF z >= 2 _ANDALSO emu.args(x + 1) = 5 THEN
-                                            emu.bgColor = emu.args(x + 2) AND __ANSIPRINT_BYTE_MASK
-                                            emu.bgMode = __ANSIPRINT_COLOR_PALETTE256
-                                            __ANSIPrint_ApplyColors emu
-                                            x = x + 2
-                                        ELSE
-                                            EXIT DO
-                                        END IF
-
-                                    CASE 49
-                                        emu.bgColor = __ANSIPRINT_DEFAULT_BG
-                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        IF emu.isBlink THEN emu.bgColor = emu.bgColor + 8
-                                        __ANSIPrint_ApplyColors emu
-
-                                    CASE 90 TO 97
-                                        emu.fgColor = 8 + emu.args(x) - 90
-                                        emu.fgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        __ANSIPrint_ApplyColors emu
-
-                                    CASE 100 TO 107
-                                        emu.bgColor = 8 + emu.args(x) - 100
-                                        emu.bgMode = __ANSIPRINT_COLOR_LEGACY16
-                                        __ANSIPrint_ApplyColors emu
-                                END SELECT
-
-                                x = x + 1
-                            LOOP
-
-                        CASE __ANSIPRINT_ESC_CSI_SCP
-                            IF emu.argIndex = 0 THEN
-                                emu.scoPos.col = POS(0)
-                                emu.scoPos.row = CSRLIN
-                            END IF
-
-                        CASE __ANSIPRINT_ESC_CSI_RCP
-                            IF emu.argIndex = 0 THEN
-                                x = _CLAMP(emu.scoPos.col, 1, ANSIPrint_GetTextCanvasWidth)
-                                y = _CLAMP(emu.scoPos.row, 1, ANSIPrint_GetTextCanvasHeight)
-                                LOCATE y, x
-                            END IF
-
-                        CASE __ANSIPRINT_ESC_CSI_PABLODRAW
-                            IF emu.argIndex = 4 THEN
-                                DIM pabloRgb AS _UNSIGNED LONG
-                                pabloRgb = _RGB32(emu.args(2) AND __ANSIPRINT_BYTE_MASK, emu.args(3) AND __ANSIPRINT_BYTE_MASK, emu.args(4) AND __ANSIPRINT_BYTE_MASK)
-                                IF emu.args(1) = 0 THEN
-                                    emu.bgColor = pabloRgb
-                                    emu.bgMode = __ANSIPRINT_COLOR_RGB
+                    CASE ASC_0 TO _ASC_QUESTION
+                        SELECT CASE ch
+                            CASE ASC_0 TO ASC_9
+                                IF emu.argIndex < 1 THEN emu.argIndex = 1
+                                __ANSIPrint_EnsureArgSlot emu, emu.argIndex
+                                DIM digit AS LONG: digit = ch - ASC_0
+                                IF emu.args(emu.argIndex) <= (_LONG_MAX - digit) \ 10 THEN
+                                    emu.args(emu.argIndex) = emu.args(emu.argIndex) * 10 + digit
                                 ELSE
-                                    emu.fgColor = pabloRgb
-                                    emu.fgMode = __ANSIPRINT_COLOR_RGB
+                                    emu.args(emu.argIndex) = _LONG_MAX
                                 END IF
-                                __ANSIPrint_ApplyColors emu
-                            END IF
 
-                        CASE __ANSIPRINT_ESC_CSI_CUP, __ANSIPRINT_ESC_CSI_HVP
-                            IF emu.argIndex <= 2 THEN
-                                y = ANSIPrint_GetTextCanvasHeight
-                                x = ANSIPrint_GetTextCanvasWidth
-                                DIM targetRow AS LONG: targetRow = _CLAMP(emu.args(1), 1, y)
-                                DIM targetCol AS LONG: targetCol = _CLAMP(emu.args(2), 1, x)
-                                LOCATE targetRow, targetCol
-                            END IF
+                            CASE _ASC_SEMICOLON
+                                IF emu.argIndex < 1 THEN emu.argIndex = 1
+                                emu.argIndex = emu.argIndex + 1
+                                __ANSIPrint_EnsureArgSlot emu, emu.argIndex
+                                emu.args(emu.argIndex) = 0
+                                emu.argIsSub(emu.argIndex) = _FALSE
 
-                        CASE __ANSIPRINT_ESC_CSI_CUU
-                            IF emu.argIndex <= 1 THEN
-                                z = emu.args(1)
-                                IF z < 1 THEN z = 1
-                                y = CSRLIN
-                                IF z >= y THEN y = 1 ELSE y = y - z
-                                LOCATE y, POS(0)
-                            END IF
+                            CASE _ASC_COLON
+                                IF emu.argIndex < 1 THEN emu.argIndex = 1
+                                emu.argIndex = emu.argIndex + 1
+                                __ANSIPrint_EnsureArgSlot emu, emu.argIndex
+                                emu.args(emu.argIndex) = 0
+                                emu.argIsSub(emu.argIndex) = _TRUE
 
-                        CASE __ANSIPRINT_ESC_CSI_CUD
-                            IF emu.argIndex <= 1 THEN
-                                z = emu.args(1)
-                                IF z < 1 THEN z = 1
-                                y = CSRLIN
-                                x = ANSIPrint_GetTextCanvasHeight
-                                IF z >= x - y THEN y = x ELSE y = y + z
-                                LOCATE y, POS(0)
-                            END IF
+                            CASE _ASC_LESSTHAN, _ASC_EQUAL, _ASC_GREATERTHAN, _ASC_QUESTION
+                                emu.privatePrefix = ch
+                        END SELECT
 
-                        CASE __ANSIPRINT_ESC_CSI_CUF
-                            IF emu.argIndex <= 1 THEN
-                                z = emu.args(1)
-                                IF z < 1 THEN z = 1
-                                x = POS(0)
-                                y = ANSIPrint_GetTextCanvasWidth
-                                IF z >= y - x THEN x = y ELSE x = x + z
-                                LOCATE CSRLIN, x
-                            END IF
+                    CASE _ASC_SPACE TO _ASC_FORWARDSLASH
+                        emu.intermediateByte = ch
 
-                        CASE __ANSIPRINT_ESC_CSI_CUB
-                            IF emu.argIndex <= 1 THEN
-                                z = emu.args(1)
-                                IF z < 1 THEN z = 1
-                                x = POS(0)
-                                IF z >= x THEN x = 1 ELSE x = x - z
-                                LOCATE CSRLIN, x
-                            END IF
+                    CASE _ASC_ATSIGN TO _ASC_TILDE
+                        IF __ANSIPrint_HandleCSI(emu, ch) THEN
+                            emu.parserState = __ANSIPRINT_ST_TEXT
+                        END IF
 
-                        CASE __ANSIPRINT_ESC_CSI_CNL
-                            IF emu.argIndex <= 1 THEN
-                                z = emu.args(1)
-                                IF z < 1 THEN z = 1
-                                y = CSRLIN
-                                x = ANSIPrint_GetTextCanvasHeight
-                                IF z >= x - y THEN y = x ELSE y = y + z
-                                LOCATE y, 1
-                            END IF
+                    CASE ELSE
+                        emu.parserState = __ANSIPRINT_ST_TEXT
+                END SELECT
 
-                        CASE __ANSIPRINT_ESC_CSI_CPL
-                            IF emu.argIndex <= 1 THEN
-                                z = emu.args(1)
-                                IF z < 1 THEN z = 1
-                                y = CSRLIN
-                                IF z >= y THEN y = 1 ELSE y = y - z
-                                LOCATE y, 1
-                            END IF
+            CASE __ANSIPRINT_ST_STRING
+                SELECT CASE ch
+                    CASE _ASC_SUB
+                        emu.parserState = __ANSIPRINT_ST_END
+                        ANSIPrint_WriteByte = _FALSE
+                        EXIT FUNCTION
 
-                        CASE __ANSIPRINT_ESC_CSI_CHA
-                            IF emu.argIndex <= 1 THEN
-                                x = _CLAMP(emu.args(1), 1, ANSIPrint_GetTextCanvasWidth)
-                                LOCATE CSRLIN, x
-                            END IF
+                    CASE _ASC_ESC
+                        emu.parserState = __ANSIPRINT_ST_STR_ESC
 
-                        CASE __ANSIPRINT_ESC_CSI_VPA
-                            IF emu.argIndex <= 1 THEN
-                                y = _CLAMP(emu.args(1), 1, ANSIPrint_GetTextCanvasHeight)
-                                LOCATE y, POS(0)
-                            END IF
+                    CASE _ASC_BEL
+                        IF emu.stringKind = __ANSIPRINT_STR_OSC THEN
+                            __ANSIPrint_HandleOSC emu
+                            emu.stringBuffer = _STR_EMPTY
+                            emu.stringKind = __ANSIPRINT_STR_NONE
+                            emu.parserState = __ANSIPRINT_ST_TEXT
+                        END IF
 
-                        CASE __ANSIPRINT_ESC_CSI_DECSCUSR
-                            IF emu.argIndex <= 1 THEN
-                                SELECT CASE emu.args(1)
-                                    CASE 0, 3, 4
-                                        LOCATE , , , 29, 31
+                    CASE ELSE
+                        IF emu.stringKind = __ANSIPRINT_STR_OSC THEN
+                            emu.stringBuffer = emu.stringBuffer + CHR$(ch)
+                        END IF
+                END SELECT
 
-                                    CASE 1, 2
-                                        LOCATE , , , 0, 31
+            CASE __ANSIPRINT_ST_STR_ESC
+                SELECT CASE ch
+                    CASE _ASC_SUB
+                        emu.parserState = __ANSIPRINT_ST_END
+                        ANSIPrint_WriteByte = _FALSE
+                        EXIT FUNCTION
 
-                                    CASE 5, 6
-                                        LOCATE , , , 16, 31
-                                END SELECT
-                            END IF
-                    END SELECT
+                    CASE __ANSIPRINT_ESC_ST_END
+                        IF emu.stringKind = __ANSIPRINT_STR_OSC THEN __ANSIPrint_HandleOSC emu
+                        emu.stringBuffer = _STR_EMPTY
+                        emu.stringKind = __ANSIPRINT_STR_NONE
+                        emu.parserState = __ANSIPRINT_ST_TEXT
 
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
+                    CASE _ASC_ESC
+                        ' Remain in STR_ESC
 
-                CASE ELSE
-                    ' Ignore malformed bytes and recover to text mode
-                    emu.parserState = __ANSIPRINT_STATE_TEXT
-            END SELECT
+                    CASE ELSE
+                        emu.stringBuffer = _STR_EMPTY
+                        emu.stringKind = __ANSIPRINT_STR_NONE
+                        emu.parserState = __ANSIPRINT_ST_BEGIN
+                        reprocess = _TRUE
+                END SELECT
 
-        CASE __ANSIPRINT_STATE_END
-            ANSIPrint_PrintCharacter = _FALSE
-            EXIT FUNCTION
+            CASE __ANSIPRINT_ST_END
+                ANSIPrint_WriteByte = _FALSE
+                EXIT FUNCTION
 
-        CASE ELSE
-            emu.parserState = __ANSIPRINT_STATE_TEXT
-    END SELECT
-
-    emu.lastChar = ch
+            CASE ELSE
+                emu.parserState = __ANSIPRINT_ST_TEXT
+        END SELECT
+    LOOP WHILE reprocess
 END FUNCTION
 
-''' @brief Processes an entire string through an ANSI escape sequence emulator instance.
-''' @param emu ANSI emulator instance holding parser and attribute state.
-''' @param text ANSI stream text to render.
-''' @return _TRUE if the full string was processed, or _FALSE if EOF (SUB) was reached.
-''' @note Call ANSIPrint_InitializeEmulator or ANSIPrint_ResetEmulator before rendering.
-FUNCTION ANSIPrint_PrintString (emu AS ANSIPrint, text AS STRING) AS _BYTE
-    ANSIPrint_PrintString = _TRUE
-
+''' @brief Feeds a raw byte string into the ANSI emulator state machine (non-blocking).
+''' @param emu ANSI emulator instance.
+''' @param text Raw ANSI stream bytes.
+''' @return _TRUE if the entire string was consumed, or _FALSE if EOF (SUB / 0x1A) was reached.
+FUNCTION ANSIPrint_Write (emu AS ANSIPrint, text AS STRING) AS _BYTE
+    ANSIPrint_Write = _TRUE
     DIM i AS LONG
     FOR i = 1 TO LEN(text)
-        IF NOT ANSIPrint_PrintCharacter(emu, ASC(text, i)) THEN
-            ANSIPrint_PrintString = _FALSE
+        IF NOT ANSIPrint_WriteByte(emu, ASC(text, i)) THEN
+            ANSIPrint_Write = _FALSE
             EXIT FUNCTION
         END IF
     NEXT i
 END FUNCTION
 
-''' @brief Renders an ANSI string using a temporary emulator instance and restores _CONTROLCHR and _PRINTMODE.
-''' @param ansiText ANSI stream text to render.
-SUB ANSIPrint_Print (ansiText AS STRING)
-    DIM savedPrintMode AS LONG
-    IF _PIXELSIZE <> 0 THEN savedPrintMode = _PRINTMODE
+''' @brief Advances the 500 ms text and cursor blink timer and marks affected rows dirty on phase toggle.
+''' @param emu ANSI emulator instance.
+SUB ANSIPrint_UpdateBlink (emu AS ANSIPrint)
+    IF NOT emu.isInitialized THEN EXIT SUB
 
-    DIM savedControlChr AS LONG: savedControlChr = _CONTROLCHR
-
-    DIM emu AS ANSIPrint
-    ANSIPrint_ResetEmulator emu
-
-    DIM ignoredResult AS _BYTE: ignoredResult = ANSIPrint_PrintString(emu, ansiText)
-
-    IF savedControlChr THEN
-        _CONTROLCHR OFF
-    ELSE
-        _CONTROLCHR ON
+    DIM nowTick AS _UNSIGNED _INTEGER64: nowTick = Time_GetMilliseconds
+    IF emu.blinkTick = 0 THEN
+        emu.blinkTick = nowTick
+        EXIT SUB
     END IF
 
-    IF _PIXELSIZE <> 0 THEN
+    IF nowTick - emu.blinkTick < __ANSIPRINT_BLINK_MS THEN EXIT SUB
+    emu.blinkTick = nowTick
+
+    emu.blinkPhase = NOT emu.blinkPhase
+    IF NOT emu.iceColors THEN
+        DIM r AS LONG, c AS LONG, rowOff AS LONG
+        FOR r = 1 TO emu.rows
+            rowOff = (r - 1) * emu.cols
+            FOR c = 1 TO emu.cols
+                IF (emu.cells(rowOff + c).attrs AND ANSIPRINT_ATTR_BLINK) <> 0 THEN
+                    emu.dirtyRows(r) = _TRUE
+                    EXIT FOR
+                END IF
+            NEXT c
+        NEXT r
+    END IF
+
+    IF emu.cursorVisible _ANDALSO emu.cursorBlink THEN
+        emu.cursorBlinkOn = NOT emu.cursorBlinkOn
+        emu.cursorDirty = _TRUE
+    END IF
+END SUB
+
+''' @brief Renders dirty rows of the emulator's cell grid onto a SCREEN 0 or graphics image target.
+''' @param emu ANSI emulator instance.
+''' @param targetImage QB64-PE destination image handle (SCREEN 0 text image or 4/8/32bpp graphics image).
+''' @param viewLeftCol 1-based leftmost grid column shown at the viewport's left edge.
+''' @param viewTopRow 1-based topmost row shown at the viewport's top edge (<= 0 shows scrollback history).
+SUB ANSIPrint_Render (emu AS ANSIPrint, targetImage AS LONG, viewLeftCol AS LONG, viewTopRow AS LONG)
+    IF NOT emu.isInitialized THEN EXIT SUB
+    IF targetImage = _INVALID_IMAGE THEN EXIT SUB
+
+    __ANSIPrint_InitColorLUT
+
+    ' Save caller rendering context
+    DIM savedDest AS LONG: savedDest = _DEST
+    _DEST targetImage
+    DIM isTextMode AS _BYTE: isTextMode = (_PIXELSIZE = 0)
+    DIM savedFg AS _UNSIGNED LONG: savedFg = _DEFAULTCOLOR
+    DIM savedBg AS _UNSIGNED LONG: savedBg = _BACKGROUNDCOLOR
+    DIM savedPrintMode AS LONG
+    DIM savedControlChr AS LONG
+
+    IF isTextMode THEN
+        savedControlChr = _CONTROLCHR
+        _CONTROLCHR OFF
+        IF emu.iceColors THEN
+            _BLINK OFF
+        ELSE
+            _BLINK ON
+        END IF
+    ELSE
+        savedPrintMode = _PRINTMODE
+        _PRINTMODE _KEEPBACKGROUND
+    END IF
+
+    DIM viewCols AS LONG, viewRows AS LONG
+    DIM charW AS LONG, charH AS LONG
+    IF isTextMode THEN
+        viewCols = _WIDTH
+        viewRows = _HEIGHT
+    ELSE
+        charW = _FONTWIDTH
+        IF charW <= 0 THEN charW = _PRINTWIDTH("W")
+        IF charW <= 0 THEN charW = 8
+        charH = _FONTHEIGHT
+        IF charH <= 0 THEN charH = 16
+        viewCols = _WIDTH \ charW
+        viewRows = _HEIGHT \ charH
+    END IF
+
+    IF targetImage <> emu.lastTargetImage _ORELSE viewLeftCol <> emu.lastViewLeft _ORELSE viewTopRow <> emu.lastViewTop THEN
+        emu.fullRedraw = _TRUE
+    END IF
+
+    DIM oldCurScreenRow AS LONG: oldCurScreenRow = emu.lastCursorRow - emu.lastViewTop + 1
+    DIM newCurScreenRow AS LONG: newCurScreenRow = emu.cursorRow - viewTopRow + 1
+
+    DIM blankCell AS ANSIPrint_Cell
+    __ANSIPrint_MakeBlankCell blankCell
+
+    DIM curCell AS ANSIPrint_Cell
+    DIM sRow AS LONG, sCol AS LONG, wRow AS LONG, wCol AS LONG
+    DIM needRow AS _BYTE
+    DIM runText AS STRING, runStart AS LONG, runLen AS LONG
+
+    FOR sRow = 1 TO viewRows
+        wRow = viewTopRow + sRow - 1
+        needRow = emu.fullRedraw
+        IF NOT needRow _ANDALSO wRow >= 1 _ANDALSO wRow <= emu.rows THEN
+            needRow = emu.dirtyRows(wRow)
+        END IF
+        IF NOT needRow _ANDALSO (NOT isTextMode) _ANDALSO emu.lastCursorDrawn _ANDALSO sRow = oldCurScreenRow THEN
+            needRow = _TRUE
+        END IF
+        IF NOT needRow _ANDALSO (NOT isTextMode) _ANDALSO emu.cursorDirty _ANDALSO sRow = newCurScreenRow THEN
+            needRow = _TRUE
+        END IF
+
+        IF needRow THEN
+            IF isTextMode THEN
+                DIM curFgVga AS _UNSIGNED _BYTE, curBgVga AS _UNSIGNED _BYTE, curBlinkBit AS _BYTE
+                DIM runFgVga AS _UNSIGNED _BYTE, runBgVga AS _UNSIGNED _BYTE, runBlinkBit AS _BYTE
+                runText = _STR_EMPTY
+                runStart = 1
+
+                FOR sCol = 1 TO viewCols
+                    wCol = viewLeftCol + sCol - 1
+                    __ANSIPrint_FetchWorldCell emu, wCol, wRow, blankCell, curCell
+                    __ANSIPrint_ResolveS0Cell emu, curCell, curFgVga, curBgVga, curBlinkBit
+
+                    IF LEN(runText) = 0 THEN
+                        runStart = sCol
+                        runFgVga = curFgVga
+                        runBgVga = curBgVga
+                        runBlinkBit = curBlinkBit
+                        runText = CHR$(curCell.ch)
+                    ELSEIF curFgVga = runFgVga _ANDALSO curBgVga = runBgVga _ANDALSO curBlinkBit = runBlinkBit THEN
+                        runText = runText + CHR$(curCell.ch)
+                    ELSE
+                        IF runBlinkBit THEN COLOR runFgVga + 16, runBgVga ELSE COLOR runFgVga, runBgVga
+                        _PRINTSTRING (runStart, sRow), runText
+                        runStart = sCol
+                        runFgVga = curFgVga
+                        runBgVga = curBgVga
+                        runBlinkBit = curBlinkBit
+                        runText = CHR$(curCell.ch)
+                    END IF
+                NEXT sCol
+
+                IF LEN(runText) > 0 THEN
+                    IF runBlinkBit THEN COLOR runFgVga + 16, runBgVga ELSE COLOR runFgVga, runBgVga
+                    _PRINTSTRING (runStart, sRow), runText
+                END IF
+            ELSE
+                DIM py AS LONG: py = (sRow - 1) * charH
+                DIM curFgRgb AS _UNSIGNED LONG, curBgRgb AS _UNSIGNED LONG
+                DIM curUl AS _BYTE, curSt AS _BYTE
+                DIM runFgRgb AS _UNSIGNED LONG, runBgRgb AS _UNSIGNED LONG
+                DIM runUl AS _BYTE, runSt AS _BYTE
+                runText = _STR_EMPTY
+                runStart = 1
+
+                FOR sCol = 1 TO viewCols
+                    wCol = viewLeftCol + sCol - 1
+                    __ANSIPrint_FetchWorldCell emu, wCol, wRow, blankCell, curCell
+                    __ANSIPrint_ResolveGfxCell emu, curCell, curFgRgb, curBgRgb, curUl, curSt
+
+                    IF LEN(runText) = 0 THEN
+                        runStart = sCol
+                        runFgRgb = curFgRgb
+                        runBgRgb = curBgRgb
+                        runUl = curUl
+                        runSt = curSt
+                        runText = CHR$(curCell.ch)
+                    ELSEIF curFgRgb = runFgRgb _ANDALSO curBgRgb = runBgRgb _ANDALSO curUl = runUl _ANDALSO curSt = runSt THEN
+                        runText = runText + CHR$(curCell.ch)
+                    ELSE
+                        runLen = LEN(runText)
+                        DIM px AS LONG: px = (runStart - 1) * charW
+                        DIM pxEnd AS LONG: pxEnd = px + runLen * charW - 1
+                        LINE (px, py)-(pxEnd, py + charH - 1), runBgRgb, BF
+                        IF runFgRgb <> runBgRgb THEN
+                            COLOR runFgRgb, runBgRgb
+                            _PRINTSTRING (px, py), runText
+                            IF runUl THEN LINE (px, py + charH - 1)-(pxEnd, py + charH - 1), runFgRgb
+                            IF runSt THEN LINE (px, py + charH \ 2)-(pxEnd, py + charH \ 2), runFgRgb
+                        END IF
+                        runStart = sCol
+                        runFgRgb = curFgRgb
+                        runBgRgb = curBgRgb
+                        runUl = curUl
+                        runSt = curSt
+                        runText = CHR$(curCell.ch)
+                    END IF
+                NEXT sCol
+
+                IF LEN(runText) > 0 THEN
+                    runLen = LEN(runText)
+                    DIM pxTail AS LONG: pxTail = (runStart - 1) * charW
+                    DIM pxTailEnd AS LONG: pxTailEnd = pxTail + runLen * charW - 1
+                    LINE (pxTail, py)-(pxTailEnd, py + charH - 1), runBgRgb, BF
+                    IF runFgRgb <> runBgRgb THEN
+                        COLOR runFgRgb, runBgRgb
+                        _PRINTSTRING (pxTail, py), runText
+                        IF runUl THEN LINE (pxTail, py + charH - 1)-(pxTailEnd, py + charH - 1), runFgRgb
+                        IF runSt THEN LINE (pxTail, py + charH \ 2)-(pxTailEnd, py + charH \ 2), runFgRgb
+                    END IF
+                END IF
+            END IF
+        END IF
+    NEXT sRow
+
+    ' Clear dirty flags across all grid rows
+    DIM dr AS LONG
+    FOR dr = 1 TO emu.rows
+        emu.dirtyRows(dr) = _FALSE
+    NEXT dr
+
+    ' Draw cursor
+    DIM curScreenCol AS LONG: curScreenCol = emu.cursorCol - viewLeftCol + 1
+    DIM curScreenRow AS LONG: curScreenRow = emu.cursorRow - viewTopRow + 1
+    DIM curInView AS _BYTE: curInView = (curScreenCol >= 1 _ANDALSO curScreenCol <= viewCols _ANDALSO curScreenRow >= 1 _ANDALSO curScreenRow <= viewRows)
+
+    IF isTextMode THEN
+        IF emu.cursorVisible _ANDALSO curInView THEN
+            SELECT CASE emu.cursorShape
+                CASE ANSIPRINT_CURSOR_BLOCK
+                    LOCATE curScreenRow, curScreenCol, 1, 0, 31
+                CASE ANSIPRINT_CURSOR_BAR
+                    LOCATE curScreenRow, curScreenCol, 1, 16, 31
+                CASE ELSE
+                    LOCATE curScreenRow, curScreenCol, 1, 29, 31
+            END SELECT
+        ELSE
+            LOCATE , , 0
+        END IF
+        emu.lastCursorDrawn = _FALSE
+    ELSE
+        IF emu.cursorVisible _ANDALSO ((NOT emu.cursorBlink) _ORELSE emu.cursorBlinkOn) _ANDALSO curInView THEN
+            DIM cCell AS ANSIPrint_Cell
+            DIM cFg AS _UNSIGNED LONG, cBg AS _UNSIGNED LONG
+            DIM cUl AS _BYTE, cSt AS _BYTE
+            __ANSIPrint_FetchWorldCell emu, emu.cursorCol, emu.cursorRow, blankCell, cCell
+            __ANSIPrint_ResolveGfxCell emu, cCell, cFg, cBg, cUl, cSt
+            IF cFg = cBg THEN cFg = _RGB(170, 170, 170)
+
+            DIM cpx AS LONG: cpx = (curScreenCol - 1) * charW
+            DIM cpy AS LONG: cpy = (curScreenRow - 1) * charH
+
+            SELECT CASE emu.cursorShape
+                CASE ANSIPRINT_CURSOR_BLOCK
+                    LINE (cpx, cpy)-(cpx + charW - 1, cpy + charH - 1), cFg, BF
+                    COLOR cBg, cFg
+                    _PRINTSTRING (cpx, cpy), CHR$(cCell.ch)
+                CASE ANSIPRINT_CURSOR_BAR
+                    LINE (cpx, cpy)-(cpx + 1, cpy + charH - 1), cFg, BF
+                CASE ELSE
+                    LINE (cpx, cpy + charH - 2)-(cpx + charW - 1, cpy + charH - 1), cFg, BF
+            END SELECT
+            emu.lastCursorDrawn = _TRUE
+            emu.lastCursorCol = emu.cursorCol
+            emu.lastCursorRow = emu.cursorRow
+        ELSE
+            emu.lastCursorDrawn = _FALSE
+        END IF
+    END IF
+
+    emu.fullRedraw = _FALSE
+    emu.cursorDirty = _FALSE
+    emu.lastViewLeft = viewLeftCol
+    emu.lastViewTop = viewTopRow
+    emu.lastTargetImage = targetImage
+
+    ' Restore caller rendering context
+    COLOR savedFg, savedBg
+    IF isTextMode THEN
+        IF savedControlChr THEN
+            _CONTROLCHR OFF
+        ELSE
+            _CONTROLCHR ON
+        END IF
+    ELSE
         SELECT CASE savedPrintMode
             CASE 1
                 _PRINTMODE _KEEPBACKGROUND
-
             CASE 2
                 _PRINTMODE _ONLYBACKGROUND
-
             CASE ELSE
                 _PRINTMODE _FILLBACKGROUND
         END SELECT
     END IF
+    _DEST savedDest
 END SUB
 
-''' @brief Sets the foreground or background color on the active text canvas.
-''' @param colorValue Palette index (when isLegacy is _TRUE) or packed 32-bit RGB color (when isLegacy is _FALSE).
-''' @param isBackground _TRUE to set the background color, _FALSE for the foreground color.
-''' @param isLegacy _TRUE to look up colorValue in the 256-entry ANSI palette, _FALSE for direct RGB.
-SUB ANSIPrint_SetTextCanvasColor (colorValue AS _UNSIGNED LONG, isBackground AS _BYTE, isLegacy AS _BYTE)
-    SHARED __ANSIPrint_ColorLUT() AS __ANSIPrint_BGRA
-
-    __ANSIPrint_InitColorLUT
-
-    DIM mappedRgb AS _UNSIGNED LONG
-
-    IF isLegacy THEN
-        DIM lutIndex AS _UNSIGNED _BYTE: lutIndex = colorValue AND __ANSIPRINT_BYTE_MASK
-        mappedRgb = _RGB(__ANSIPrint_ColorLUT(lutIndex).redVal, __ANSIPrint_ColorLUT(lutIndex).greenVal, __ANSIPrint_ColorLUT(lutIndex).blueVal)
-    ELSE
-        mappedRgb = _RGB(_RED32(colorValue), _GREEN32(colorValue), _BLUE32(colorValue))
-    END IF
-
-    IF isBackground THEN
-        COLOR , mappedRgb
-    ELSE
-        COLOR mappedRgb
-    END IF
+''' @brief Marks the entire viewport dirty so the next ANSIPrint_Render redraws all visible rows.
+''' @param emu ANSI emulator instance.
+SUB ANSIPrint_Invalidate (emu AS ANSIPrint)
+    emu.fullRedraw = _TRUE
+    emu.cursorDirty = _TRUE
 END SUB
 
-''' @brief Returns the active text canvas width in character columns.
-''' @return Number of characters per line.
-FUNCTION ANSIPrint_GetTextCanvasWidth () AS LONG
+''' @brief Convenience helper that renders an ANSI string directly onto the current _DEST image.
+''' @param ansiText Raw ANSI stream bytes to render.
+SUB ANSIPrint_Print (ansiText AS STRING)
+    DIM targetImg AS LONG: targetImg = _DEST
+    DIM targetCols AS LONG, targetRows AS LONG
     IF _PIXELSIZE = 0 THEN
-        ANSIPrint_GetTextCanvasWidth = _WIDTH
+        targetCols = _WIDTH
+        targetRows = _HEIGHT
     ELSE
-        DIM charWidth AS LONG: charWidth = _FONTWIDTH
-        IF charWidth = 0 THEN charWidth = _PRINTWIDTH("W")
-        ANSIPrint_GetTextCanvasWidth = _WIDTH \ charWidth
+        DIM cw AS LONG: cw = _FONTWIDTH
+        IF cw <= 0 THEN cw = _PRINTWIDTH("W")
+        IF cw <= 0 THEN cw = 8
+        DIM ch AS LONG: ch = _FONTHEIGHT
+        IF ch <= 0 THEN ch = 16
+        targetCols = _WIDTH \ cw
+        targetRows = _HEIGHT \ ch
+    END IF
+
+    DIM emu AS ANSIPrint
+    ANSIPrint_Create emu, targetCols, targetRows
+    ANSIPrint_SetCursorVisible emu, _FALSE
+    DIM ignoredRes AS _BYTE: ignoredRes = ANSIPrint_Write(emu, ansiText)
+    ANSIPrint_Render emu, targetImg, 1, 1
+END SUB
+
+''' @brief Returns the active grid width in columns.
+''' @param emu ANSI emulator instance.
+''' @return Grid width in columns.
+FUNCTION ANSIPrint_GetWidth (emu AS ANSIPrint) AS LONG
+    ANSIPrint_GetWidth = emu.cols
+END FUNCTION
+
+''' @brief Returns the active grid height in rows.
+''' @param emu ANSI emulator instance.
+''' @return Grid height in rows.
+FUNCTION ANSIPrint_GetHeight (emu AS ANSIPrint) AS LONG
+    ANSIPrint_GetHeight = emu.rows
+END FUNCTION
+
+''' @brief Returns the 1-based cursor column.
+''' @param emu ANSI emulator instance.
+''' @return 1-based cursor column.
+FUNCTION ANSIPrint_GetCursorColumn (emu AS ANSIPrint) AS LONG
+    ANSIPrint_GetCursorColumn = emu.cursorCol
+END FUNCTION
+
+''' @brief Returns the 1-based cursor row.
+''' @param emu ANSI emulator instance.
+''' @return 1-based cursor row.
+FUNCTION ANSIPrint_GetCursorRow (emu AS ANSIPrint) AS LONG
+    ANSIPrint_GetCursorRow = emu.cursorRow
+END FUNCTION
+
+''' @brief Returns the number of rows currently stored in scrollback history.
+''' @param emu ANSI emulator instance.
+''' @return Scrollback row count.
+FUNCTION ANSIPrint_GetScrollbackCount (emu AS ANSIPrint) AS LONG
+    ANSIPrint_GetScrollbackCount = emu.scrollRowCount
+END FUNCTION
+
+''' @brief Copies a cell from the active screen grid (returns default blank cell if out of range).
+''' @param emu ANSI emulator instance.
+''' @param col 1-based column.
+''' @param row 1-based row.
+''' @param cellOut Destination cell struct.
+SUB ANSIPrint_GetCell (emu AS ANSIPrint, col AS LONG, row AS LONG, cellOut AS ANSIPrint_Cell)
+    IF emu.isInitialized _ANDALSO col >= 1 _ANDALSO col <= emu.cols _ANDALSO row >= 1 _ANDALSO row <= emu.rows THEN
+        cellOut = emu.cells((row - 1) * emu.cols + col)
+    ELSE
+        __ANSIPrint_MakeBlankCell cellOut
+    END IF
+END SUB
+
+''' @brief Copies a cell from scrollback history (1 = oldest row, scrollCount = most recent evicted row).
+''' @param emu ANSI emulator instance.
+''' @param scrollRow 1-based scrollback row index.
+''' @param col 1-based column.
+''' @param cellOut Destination cell struct.
+SUB ANSIPrint_GetScrollbackCell (emu AS ANSIPrint, scrollRow AS LONG, col AS LONG, cellOut AS ANSIPrint_Cell)
+    IF emu.isInitialized _ANDALSO scrollRow >= 1 _ANDALSO scrollRow <= emu.scrollRowCount _ANDALSO col >= 1 _ANDALSO col <= emu.scrollLengths(scrollRow) THEN
+        cellOut = emu.scrollCells(emu.scrollOffsets(scrollRow) + col - 1)
+    ELSE
+        __ANSIPrint_MakeBlankCell cellOut
+    END IF
+END SUB
+
+''' @brief Returns the raw CP437 characters for a 1-based active grid row (fixed length = grid width).
+''' @param emu ANSI emulator instance.
+''' @param row 1-based row index.
+''' @return Raw character bytes for that row, or empty string if out of range.
+FUNCTION ANSIPrint_GetRowText (emu AS ANSIPrint, row AS LONG) AS STRING
+    IF (NOT emu.isInitialized) _ORELSE row < 1 _ORELSE row > emu.rows THEN
+        ANSIPrint_GetRowText = _STR_EMPTY
+        EXIT FUNCTION
+    END IF
+
+    DIM result AS STRING: result = SPACE$(emu.cols)
+    DIM rowBase AS LONG: rowBase = (row - 1) * emu.cols
+    DIM c AS LONG
+    FOR c = 1 TO emu.cols
+        ASC(result, c) = emu.cells(rowBase + c).ch
+    NEXT c
+    ANSIPrint_GetRowText = result
+END FUNCTION
+
+''' @brief Returns the latest window title set by OSC 0 or OSC 2.
+''' @param emu ANSI emulator instance.
+''' @return Window title string.
+FUNCTION ANSIPrint_GetWindowTitle (emu AS ANSIPrint) AS STRING
+    ANSIPrint_GetWindowTitle = emu.windowTitle
+END FUNCTION
+
+''' @brief Returns the raw payload captured from the most recent ANSI Music (ESC[M...SO) sequence.
+''' @param emu ANSI emulator instance.
+''' @return Raw ANSI Music payload string.
+FUNCTION ANSIPrint_GetMusicBuffer (emu AS ANSIPrint) AS STRING
+    ANSIPrint_GetMusicBuffer = emu.musicBuffer
+END FUNCTION
+
+''' @brief Returns and drains pending terminal responses (DSR/CPR, DA).
+''' @param emu ANSI emulator instance.
+''' @return Pending response bytes since the previous call.
+FUNCTION ANSIPrint_GetResponse (emu AS ANSIPrint) AS STRING
+    ANSIPrint_GetResponse = emu.responseBuffer
+    emu.responseBuffer = _STR_EMPTY
+END FUNCTION
+
+''' @brief Returns _TRUE if the emulator has unrendered dirty rows, a pending full redraw, or a dirty cursor.
+''' @param emu ANSI emulator instance.
+''' @return _TRUE when ANSIPrint_Render has work to draw, otherwise _FALSE.
+FUNCTION ANSIPrint_IsDirty (emu AS ANSIPrint) AS _BYTE
+    IF NOT emu.isInitialized THEN EXIT FUNCTION
+    IF emu.fullRedraw _ORELSE emu.cursorDirty THEN
+        ANSIPrint_IsDirty = _TRUE
+        EXIT FUNCTION
+    END IF
+    DIM r AS LONG
+    FOR r = 1 TO emu.rows
+        IF emu.dirtyRows(r) THEN
+            ANSIPrint_IsDirty = _TRUE
+            EXIT FUNCTION
+        END IF
+    NEXT r
+END FUNCTION
+
+''' @brief Returns _TRUE if ANSI Music playback is enabled for this instance.
+''' @param emu ANSI emulator instance.
+''' @return Current musicEnabled setting.
+FUNCTION ANSIPrint_IsMusicEnabled (emu AS ANSIPrint) AS _BYTE
+    ANSIPrint_IsMusicEnabled = emu.musicEnabled
+END FUNCTION
+
+''' @brief Returns _TRUE if iCE colors mode is enabled for this instance.
+''' @param emu ANSI emulator instance.
+''' @return Current iceColors setting.
+FUNCTION ANSIPrint_IsIceColors (emu AS ANSIPrint) AS _BYTE
+    ANSIPrint_IsIceColors = emu.iceColors
+END FUNCTION
+
+''' @brief Returns the canvas width in columns stored in a SAUCE record.
+''' @param sauceData SAUCE structure read from an ANSI file.
+''' @return Stored width in columns, or 80 if unspecified.
+FUNCTION ANSIPrint_GetSauceWidth (sauceData AS SAUCE) AS LONG
+    DIM storedWidth AS LONG: storedWidth = SAUCE_GetTypeInfo1(sauceData)
+    IF storedWidth > 0 THEN
+        ANSIPrint_GetSauceWidth = storedWidth
+    ELSE
+        ANSIPrint_GetSauceWidth = __ANSIPRINT_DEFAULT_COLS
     END IF
 END FUNCTION
 
-''' @brief Returns the active text canvas height in character rows.
-''' @return Number of character lines.
-FUNCTION ANSIPrint_GetTextCanvasHeight () AS LONG
-    IF _PIXELSIZE = 0 THEN
-        ANSIPrint_GetTextCanvasHeight = _HEIGHT
+''' @brief Returns the canvas height in rows stored in a SAUCE record.
+''' @param sauceData SAUCE structure read from an ANSI file.
+''' @return Stored height in rows, or 25 if unspecified.
+FUNCTION ANSIPrint_GetSauceHeight (sauceData AS SAUCE) AS LONG
+    DIM storedHeight AS LONG: storedHeight = SAUCE_GetTypeInfo2(sauceData)
+    IF storedHeight > 0 THEN
+        ANSIPrint_GetSauceHeight = storedHeight
     ELSE
-        ANSIPrint_GetTextCanvasHeight = _HEIGHT \ _FONTHEIGHT
+        ANSIPrint_GetSauceHeight = __ANSIPRINT_DEFAULT_ROWS
     END IF
 END FUNCTION
-
-''' @brief Clears a rectangular character region using the active background color without moving the cursor.
-''' @param leftCol Inclusive 1-based starting column.
-''' @param topRow Inclusive 1-based starting row.
-''' @param rightCol Inclusive 1-based ending column.
-''' @param bottomRow Inclusive 1-based ending row.
-SUB ANSIPrint_ClearTextCanvasArea (leftCol AS LONG, topRow AS LONG, rightCol AS LONG, bottomRow AS LONG)
-    DIM canvasWidth AS LONG: canvasWidth = ANSIPrint_GetTextCanvasWidth
-    DIM canvasHeight AS LONG: canvasHeight = ANSIPrint_GetTextCanvasHeight
-
-    IF rightCol < 1 _ORELSE leftCol > canvasWidth _ORELSE bottomRow < 1 _ORELSE topRow > canvasHeight THEN EXIT SUB
-
-    DIM lCol AS LONG: lCol = _CLAMP(leftCol, 1, canvasWidth)
-    DIM rCol AS LONG: rCol = _CLAMP(rightCol, 1, canvasWidth)
-    DIM tRow AS LONG: tRow = _CLAMP(topRow, 1, canvasHeight)
-    DIM bRow AS LONG: bRow = _CLAMP(bottomRow, 1, canvasHeight)
-    DIM spanWidth AS LONG: spanWidth = 1 + rCol - lCol
-
-    IF spanWidth > 0 _ANDALSO tRow <= bRow THEN
-        DIM savedFg AS _UNSIGNED LONG: savedFg = _DEFAULTCOLOR
-        DIM savedBg AS _UNSIGNED LONG: savedBg = _BACKGROUNDCOLOR
-        DIM savedX AS LONG: savedX = POS(0)
-        DIM savedY AS LONG: savedY = CSRLIN
-
-        COLOR savedBg, savedBg
-
-        DIM blankLine AS STRING: blankLine = SPACE$(spanWidth)
-
-        DIM rowIdx AS LONG
-        FOR rowIdx = tRow TO bRow
-            LOCATE rowIdx, lCol: PRINT blankLine;
-        NEXT rowIdx
-
-        COLOR savedFg, savedBg
-        LOCATE savedY, savedX
-    END IF
-END SUB
 
 ''' @brief Determines the recommended font height from a SAUCE record's TInfoS string.
-''' @param sauceData SAUCE structure read from the ANSI file.
+''' @param sauceData SAUCE structure read from an ANSI file.
 ''' @return Font height in pixels (8, 14, or 16).
-FUNCTION ANSIPrint_GetFontHeight (sauceData AS SAUCE) AS _UNSIGNED _BYTE
+FUNCTION ANSIPrint_GetSauceFontHeight (sauceData AS SAUCE) AS _UNSIGNED _BYTE
     CONST __ANSIPRINT_F8_1 = "IBM VGA50"
     CONST __ANSIPRINT_F8_2 = "IBM EGA43"
     CONST __ANSIPRINT_F14_1 = "IBM EGA"
@@ -851,47 +2456,28 @@ FUNCTION ANSIPrint_GetFontHeight (sauceData AS SAUCE) AS _UNSIGNED _BYTE
     CONST __ANSIPRINT_F8_4 = "C64"
     CONST __ANSIPRINT_F8_5 = "ATARI"
 
-    DIM typeInfoText AS STRING: typeInfoText = SAUCE_GetTypeInfoString(sauceData)
+    DIM typeInfoText AS STRING: typeInfoText = UCASE$(SAUCE_GetTypeInfoString(sauceData))
 
-    IF UCASE$(LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_1))) = __ANSIPRINT_F8_1 THEN
-        ANSIPrint_GetFontHeight = 8
-    ELSEIF UCASE$(LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_2))) = __ANSIPRINT_F8_2 THEN
-        ANSIPrint_GetFontHeight = 8
-    ELSEIF UCASE$(LEFT$(typeInfoText, LEN(__ANSIPRINT_F14_1))) = __ANSIPRINT_F14_1 THEN
-        ANSIPrint_GetFontHeight = 14
-    ELSEIF UCASE$(LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_3))) = __ANSIPRINT_F8_3 THEN
-        ANSIPrint_GetFontHeight = 8
-    ELSEIF UCASE$(LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_5))) = __ANSIPRINT_F8_5 THEN
-        ANSIPrint_GetFontHeight = 8
-    ELSEIF UCASE$(LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_4))) = __ANSIPRINT_F8_4 THEN
-        ANSIPrint_GetFontHeight = 8
+    IF LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_1)) = __ANSIPRINT_F8_1 THEN
+        ANSIPrint_GetSauceFontHeight = 8
+    ELSEIF LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_2)) = __ANSIPRINT_F8_2 THEN
+        ANSIPrint_GetSauceFontHeight = 8
+    ELSEIF LEFT$(typeInfoText, LEN(__ANSIPRINT_F14_1)) = __ANSIPRINT_F14_1 THEN
+        ANSIPrint_GetSauceFontHeight = 14
+    ELSEIF LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_3)) = __ANSIPRINT_F8_3 THEN
+        ANSIPrint_GetSauceFontHeight = 8
+    ELSEIF LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_5)) = __ANSIPRINT_F8_5 THEN
+        ANSIPrint_GetSauceFontHeight = 8
+    ELSEIF LEFT$(typeInfoText, LEN(__ANSIPRINT_F8_4)) = __ANSIPRINT_F8_4 THEN
+        ANSIPrint_GetSauceFontHeight = 8
     ELSE
-        ANSIPrint_GetFontHeight = 16
+        ANSIPrint_GetSauceFontHeight = 16
     END IF
 END FUNCTION
 
-''' @brief Returns the canvas width in columns stored in a SAUCE record.
-''' @param sauceData SAUCE structure read from the ANSI file.
-''' @return Stored width in columns, or 80 if unspecified.
-FUNCTION ANSIPrint_GetWidth (sauceData AS SAUCE) AS LONG
-    DIM storedWidth AS LONG: storedWidth = SAUCE_GetTypeInfo1(sauceData)
-
-    IF storedWidth > 0 THEN
-        ANSIPrint_GetWidth = storedWidth
-    ELSE
-        ANSIPrint_GetWidth = 80
-    END IF
-END FUNCTION
-
-''' @brief Returns the canvas height in rows stored in a SAUCE record.
-''' @param sauceData SAUCE structure read from the ANSI file.
-''' @return Stored height in rows, or 25 if unspecified.
-FUNCTION ANSIPrint_GetHeight (sauceData AS SAUCE) AS LONG
-    DIM storedHeight AS LONG: storedHeight = SAUCE_GetTypeInfo2(sauceData)
-
-    IF storedHeight > 0 THEN
-        ANSIPrint_GetHeight = storedHeight
-    ELSE
-        ANSIPrint_GetHeight = 25
-    END IF
+''' @brief Returns _TRUE if a SAUCE record's TFlags bit 0 requests non-blink (iCE colors) mode.
+''' @param sauceData SAUCE structure read from an ANSI file.
+''' @return _TRUE if iCE colors are requested, otherwise _FALSE.
+FUNCTION ANSIPrint_GetSauceIceColors (sauceData AS SAUCE) AS _BYTE
+    ANSIPrint_GetSauceIceColors = ((SAUCE_GetTypeFlags(sauceData) AND 1) <> 0)
 END FUNCTION
