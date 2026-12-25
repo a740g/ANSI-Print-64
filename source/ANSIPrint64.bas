@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=4,2,1,0
-$VERSIONINFO:PRODUCTVERSION#=4,2,1,0
+$VERSIONINFO:FILEVERSION#=5,0,0,0
+$VERSIONINFO:PRODUCTVERSION#=5,0,0,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -34,7 +34,7 @@ $COLOR:32
 '$INCLUDE:'Time.bi'
 
 CONST __APP_NAME = "ANSI Print 64"
-CONST __APP_VERSION_TEXT = "v4.2.1"
+CONST __APP_VERSION_TEXT = "v5.0.0"
 CONST __APP_UI_WIDTH_MAX& = 999&
 CONST __APP_CANVAS_WIDTH_MIN& = 1&
 CONST __APP_UI_HEIGHT_MAX& = 999&
@@ -1786,22 +1786,22 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
 
     DIM nextEvent AS _BYTE: nextEvent = __APP_EVENT_NONE
 
-    IF Args_GetArgumentIndex("?") > 0 THEN
-        _MESSAGEBOX __APP_NAME, __APP_NAME + _CHR_CR + _
-            "Syntax: ANSIPrint64 [options] [ansi_art.ans]" + _CHR_CR + _
-            "  -w/--width x       : Default canvas width (1-999)" + _CHR_CR + _
-            "  -h/--height x      : Default canvas height (1-999)" + _CHR_CR + _
-            "  -f/--fontheight x  : Font height (8, 14, or 16)" + _CHR_CR + _
-            "  -s/--speed x       : Raw bytes / second (0 = unlimited)" + _CHR_CR + _
-            "  -n/--nomusic       : Disable ANSI Music and BEL audio" + _CHR_CR + _
-            "  --nosauce          : Ignore SAUCE metadata overrides" + _CHR_CR + _
-            "  --blink            : Default to 500 ms blink (iCE OFF)" + _CHR_CR + _
-            "  --text             : Render in native SCREEN 0 text mode" + _CHR_CR + _
-            "  --scrollback x     : Max scrollback rows (0 = unlimited)" + _CHR_CR + _
-            "  --cursor <mode>    : underline | block | bar | hidden" + _CHR_CR + _
-            "  --nowrap           : Disable default auto-wrap (DECAWM)" + _CHR_CR + _
-            "  --nocursorblink    : Use steady cursor while streaming" + _CHR_CR + _
-            "  -?                 : Shows this message" + STRING$(2, _ASC_CR) + _
+    IF Args_GetArgumentIndex("?") > 0 _ORELSE Args_GetArgumentIndex("h") > 0 _ORELSE Args_GetArgumentIndex("help") > 0 THEN
+        _MESSAGEBOX __APP_NAME, __APP_NAME + " " + __APP_VERSION_TEXT + _CHR_CR + _
+            "Syntax: ANSIPrint64 [options] [file ...]" + STRING$(2, _ASC_CR) + _
+            "  -w, --width <n>        Default canvas width (1-999, default 80)" + _CHR_CR + _
+            "  -r, --rows <n>         Default canvas height (1-999, default 25)" + _CHR_CR + _
+            "  -f, --font <n>         Font height: 8, 14, or 16 (default 16)" + _CHR_CR + _
+            "  -t, --text             Render in native SCREEN 0 text mode" + _CHR_CR + _
+            "  -c, --cursor <mode>    underline | block | bar | hidden" + _CHR_CR + _
+            "  -k, --no-cursor-blink  Steady cursor while streaming" + _CHR_CR + _
+            "  -s, --speed <n>        Raw bytes/sec, 0=unlimited (default 3600)" + _CHR_CR + _
+            "  -m, --no-music         Disable ANSI Music and BEL audio" + _CHR_CR + _
+            "  -i, --no-sauce         Ignore SAUCE metadata overrides" + _CHR_CR + _
+            "  -b, --blink            Use 500 ms blink (iCE colors OFF)" + _CHR_CR + _
+            "  -l, --scrollback <n>   Max scrollback rows, 0=unlimited" + _CHR_CR + _
+            "  -n, --no-wrap          Disable default auto-wrap (DECAWM)" + _CHR_CR + _
+            "  -h, --help, -?         Show this help message" + STRING$(2, _ASC_CR) + _
             "Copyright (c) 2026, Samuel Gomes" + STRING$(2, _ASC_CR) + _
             "https://github.com/a740g/", "info"
 
@@ -1809,7 +1809,7 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
     ELSE
         DIM argName AS STRING
         DIM argIndex AS LONG: argIndex = 1
-        CONST __APP_CLI_FLAGS = "w|width|h|height|f|fontheight|s|speed|n|nomusic|nosauce|blink|text|scrollback|cursor|nowrap|nocursorblink"
+        CONST __APP_CLI_FLAGS = "w|width|r|rows|f|font|t|text|c|cursor|k|no-cursor-blink|s|speed|m|no-music|i|no-sauce|b|blink|l|scrollback|n|no-wrap"
 
         DO
             argName = Args_GetArgumentName(__APP_CLI_FLAGS, argIndex)
@@ -1819,59 +1819,71 @@ FUNCTION __App_ProcessCommandLine () AS _BYTE
                     EXIT DO
 
                 CASE "w", "width"
-                    argIndex = argIndex + 1
-                    __App_State.canvasCols = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_WIDTH_MIN, __APP_UI_WIDTH_MAX)
-
-                CASE "h", "height"
-                    argIndex = argIndex + 1
-                    __App_State.canvasRows = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_HEIGHT_MIN, __APP_UI_HEIGHT_MAX)
-
-                CASE "f", "fontheight"
-                    argIndex = argIndex + 1
-                    __App_State.canvasFontSize = VAL(COMMAND$(argIndex))
-                    IF __App_State.canvasFontSize <> __APP_CANVAS_FONT_ALT _ANDALSO __App_State.canvasFontSize <> __APP_CANVAS_FONT_EGA THEN
-                        __App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
+                    IF argIndex < _COMMANDCOUNT THEN
+                        argIndex = argIndex + 1
+                        __App_State.canvasCols = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_WIDTH_MIN, __APP_UI_WIDTH_MAX)
                     END IF
 
-                CASE "s", "speed"
-                    argIndex = argIndex + 1
-                    __App_State.ansiCps = _CLAMP(VAL(COMMAND$(argIndex)), __APP_ANSI_CPS_MIN, __APP_UI_CPS_MAX)
+                CASE "r", "rows"
+                    IF argIndex < _COMMANDCOUNT THEN
+                        argIndex = argIndex + 1
+                        __App_State.canvasRows = _CLAMP(VAL(COMMAND$(argIndex)), __APP_CANVAS_HEIGHT_MIN, __APP_UI_HEIGHT_MAX)
+                    END IF
 
-                CASE "n", "nomusic"
-                    __App_State.musicEnabled = _FALSE
+                CASE "f", "font"
+                    IF argIndex < _COMMANDCOUNT THEN
+                        argIndex = argIndex + 1
+                        __App_State.canvasFontSize = VAL(COMMAND$(argIndex))
+                        IF __App_State.canvasFontSize <> __APP_CANVAS_FONT_ALT _ANDALSO __App_State.canvasFontSize <> __APP_CANVAS_FONT_EGA THEN
+                            __App_State.canvasFontSize = __APP_CANVAS_FONT_DEFAULT
+                        END IF
+                    END IF
 
-                CASE "nosauce"
-                    __App_State.useSauce = _FALSE
-
-                CASE "blink"
-                    __App_State.iceColors = _FALSE
-
-                CASE "text"
+                CASE "t", "text"
                     __App_State.renderMode = __APP_RENDER_TEXT0
 
-                CASE "scrollback"
-                    argIndex = argIndex + 1
-                    __App_State.scrollbackLimit = VAL(COMMAND$(argIndex))
-                    IF __App_State.scrollbackLimit < 0 THEN __App_State.scrollbackLimit = 0
+                CASE "c", "cursor"
+                    IF argIndex < _COMMANDCOUNT THEN
+                        argIndex = argIndex + 1
+                        SELECT CASE LCASE$(_TRIM$(COMMAND$(argIndex)))
+                            CASE "block"
+                                __App_State.streamCursorMode = __APP_CURSOR_BLOCK
+                            CASE "bar"
+                                __App_State.streamCursorMode = __APP_CURSOR_BAR
+                            CASE "hidden"
+                                __App_State.streamCursorMode = __APP_CURSOR_HIDDEN
+                            CASE ELSE
+                                __App_State.streamCursorMode = __APP_CURSOR_UNDERLINE
+                        END SELECT
+                    END IF
 
-                CASE "cursor"
-                    argIndex = argIndex + 1
-                    SELECT CASE LCASE$(_TRIM$(COMMAND$(argIndex)))
-                        CASE "block"
-                            __App_State.streamCursorMode = __APP_CURSOR_BLOCK
-                        CASE "bar"
-                            __App_State.streamCursorMode = __APP_CURSOR_BAR
-                        CASE "hidden"
-                            __App_State.streamCursorMode = __APP_CURSOR_HIDDEN
-                        CASE ELSE
-                            __App_State.streamCursorMode = __APP_CURSOR_UNDERLINE
-                    END SELECT
-
-                CASE "nowrap"
-                    __App_State.autoWrap = _FALSE
-
-                CASE "nocursorblink"
+                CASE "k", "no-cursor-blink"
                     __App_State.cursorBlink = _FALSE
+
+                CASE "s", "speed"
+                    IF argIndex < _COMMANDCOUNT THEN
+                        argIndex = argIndex + 1
+                        __App_State.ansiCps = _CLAMP(VAL(COMMAND$(argIndex)), __APP_ANSI_CPS_MIN, __APP_UI_CPS_MAX)
+                    END IF
+
+                CASE "m", "no-music"
+                    __App_State.musicEnabled = _FALSE
+
+                CASE "i", "no-sauce"
+                    __App_State.useSauce = _FALSE
+
+                CASE "b", "blink"
+                    __App_State.iceColors = _FALSE
+
+                CASE "l", "scrollback"
+                    IF argIndex < _COMMANDCOUNT THEN
+                        argIndex = argIndex + 1
+                        __App_State.scrollbackLimit = VAL(COMMAND$(argIndex))
+                        IF __App_State.scrollbackLimit < 0 THEN __App_State.scrollbackLimit = 0
+                    END IF
+
+                CASE "n", "no-wrap"
+                    __App_State.autoWrap = _FALSE
 
                 CASE ELSE
                     nextEvent = __App_DisplayFile(COMMAND$(argIndex))

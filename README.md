@@ -65,18 +65,18 @@ ANSIPrint64 [options] [file ...]
 | Option | Description |
 | --- | --- |
 | `-w`, `--width <n>` | Default text canvas width in characters (`1`–`999`, default `80`) |
-| `-h`, `--height <n>` | Default text canvas height in characters (`1`–`999`, default `25`) |
-| `-f`, `--fontheight <n>` | Default font height (`8`, `14`, or `16`, default `16`) |
+| `-r`, `--rows <n>` | Default text canvas height in rows (`1`–`999`, default `25`) |
+| `-f`, `--font <n>` | Default font height (`8`, `14`, or `16`, default `16`) |
+| `-t`, `--text` | Render in native `SCREEN 0` 16-color text mode |
+| `-c`, `--cursor <mode>` | Streaming cursor mode (`underline`, `block`, `bar`, or `hidden`) |
+| `-k`, `--no-cursor-blink` | Use a steady cursor while streaming |
 | `-s`, `--speed <n>` | Playback speed in raw bytes per second (`0`–`99999`, default `3600`; `0` = unlimited) |
-| `-n`, `--nomusic` | Disable ANSI Music and `BEL` audio |
-| `--nosauce` | Ignore SAUCE metadata overrides (force configured defaults) |
-| `--blink` | Default to 500 ms text blinking (iCE colors `OFF`) |
-| `--text` | Render in native `SCREEN 0` 16-color text mode |
-| `--scrollback <n>` | Maximum scrollback rows retained (`0` = unlimited) |
-| `--cursor <mode>` | Streaming cursor mode (`underline`, `block`, `bar`, or `hidden`) |
-| `--nowrap` | Disable default right-margin auto-wrap (`DECAWM`) |
-| `--nocursorblink` | Use a steady cursor while streaming |
-| `-?` | Show syntax help |
+| `-m`, `--no-music` | Disable ANSI Music and `BEL` audio |
+| `-i`, `--no-sauce` | Ignore SAUCE metadata overrides (force configured defaults) |
+| `-b`, `--blink` | Default to 500 ms text blinking (iCE colors `OFF`) |
+| `-l`, `--scrollback <n>` | Maximum scrollback rows retained (`0` = unlimited) |
+| `-n`, `--no-wrap` | Disable default right-margin auto-wrap (`DECAWM`) |
+| `-h`, `--help`, `-?` | Show syntax help |
 
 ### Keyboard & Mouse Controls
 
