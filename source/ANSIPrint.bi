@@ -12,29 +12,63 @@
 
 $INCLUDEONCE
 
+$UNSTABLE:TYPEFIELDS
+
 '$INCLUDE:'SAUCE.bi'
 
-''' @brief Initializes emulator state and color lookup tables if not already initialized.
-DECLARE SUB ANSIPrint_InitializeEmulator ()
+CONST __ANSIPRINT_ARG_COUNT& = 10&
 
-''' @brief Resets the emulator state and color lookup tables to defaults.
-DECLARE SUB ANSIPrint_ResetEmulator ()
+TYPE __ANSIPrint_CursorPos
+    col AS LONG
+    row AS LONG
+END TYPE
 
-''' @brief Sets the emulation playback speed.
+' Per-instance ANSI emulator state
+TYPE ANSIPrint
+    isInitialized AS _BYTE
+    parserState AS _UNSIGNED _BYTE
+    argIndex AS LONG
+    _DYNAMIC args(1 TO __ANSIPRINT_ARG_COUNT) AS LONG
+    fgColor AS _UNSIGNED LONG
+    bgColor AS _UNSIGNED LONG
+    isBold AS _BYTE
+    isBlink AS _BYTE
+    isInvert AS _BYTE
+    decPos AS __ANSIPrint_CursorPos
+    scoPos AS __ANSIPrint_CursorPos
+    lastChar AS _UNSIGNED _BYTE
+    lastCharX AS LONG
+    charsPerSecond AS LONG
+END TYPE
+
+''' @brief Initializes an emulator instance and shared color lookup tables if not already initialized.
+''' @param emu ANSI emulator instance to initialize.
+DECLARE SUB ANSIPrint_InitializeEmulator (emu AS ANSIPrint)
+
+''' @brief Resets an emulator instance to its default state.
+''' @param emu ANSI emulator instance to reset.
+DECLARE SUB ANSIPrint_ResetEmulator (emu AS ANSIPrint)
+
+''' @brief Sets the emulation playback speed for an emulator instance.
+''' @param emu ANSI emulator instance to configure.
 ''' @param charsPerSecond Rendering speed in characters per second (<= 0 disables throttling).
-DECLARE SUB ANSIPrint_SetEmulationSpeed (charsPerSecond AS LONG)
+DECLARE SUB ANSIPrint_SetEmulationSpeed (emu AS ANSIPrint, charsPerSecond AS LONG)
 
-''' @brief Processes a single byte through the ANSI escape sequence emulator.
+''' @brief Processes a single byte through an ANSI escape sequence emulator instance.
+''' @param emu ANSI emulator instance holding parser and attribute state.
 ''' @param ch Next byte from the ANSI stream.
 ''' @return _TRUE to continue processing, or _FALSE once EOF (SUB) has been reached.
-DECLARE FUNCTION ANSIPrint_PrintCharacter (ch AS _UNSIGNED _BYTE) AS _BYTE
+''' @note Call ANSIPrint_InitializeEmulator or ANSIPrint_ResetEmulator before streaming bytes.
+DECLARE FUNCTION ANSIPrint_PrintCharacter (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _BYTE
 
-''' @brief Processes an entire string through the ANSI escape sequence emulator.
+''' @brief Processes an entire string through an ANSI escape sequence emulator instance.
+''' @param emu ANSI emulator instance holding parser and attribute state.
 ''' @param text ANSI stream text to render.
 ''' @return _TRUE if the full string was processed, or _FALSE if EOF (SUB) was reached.
-DECLARE FUNCTION ANSIPrint_PrintString (text AS STRING) AS _BYTE
+''' @note Call ANSIPrint_InitializeEmulator or ANSIPrint_ResetEmulator before rendering.
+DECLARE FUNCTION ANSIPrint_PrintString (emu AS ANSIPrint, text AS STRING) AS _BYTE
 
-''' @brief Resets the emulator, renders an ANSI string, and restores _CONTROLCHR and _PRINTMODE.
+''' @brief Renders an ANSI string using a temporary emulator instance and restores _CONTROLCHR and _PRINTMODE.
 ''' @param ansiText ANSI stream text to render.
 DECLARE SUB ANSIPrint_Print (ansiText AS STRING)
 

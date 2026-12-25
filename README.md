@@ -12,7 +12,7 @@ An ANSI and ANSImation viewer with reusable ANSI escape sequence emulation (`ANS
 - Pure QB64-PE implementation with no third-party dependencies
 - Cross-platform support for Windows, Linux, and macOS
 - Legacy 16-color, 256-color, and 24-bit RGB support, including [PabloDraw](https://github.com/cwensley/pablodraw) 24bpp sequences
-- Common ANSI / [ANSI.SYS](https://en.wikipedia.org/wiki/ANSI.SYS) escape sequences and configurable [ANSImation](http://www.roysac.com/ansianim.html) playback speed
+- Multi-instance ANSI / [ANSI.SYS](https://en.wikipedia.org/wiki/ANSI.SYS) emulator with configurable [ANSImation](http://www.roysac.com/ansianim.html) playback speed
 - Reusable SAUCE library (`SAUCE.bi` / `SAUCE.bm`) for detecting, reading, writing, and removing metadata records
 - Automatic canvas width, height, and font height selection from SAUCE records
 - Viewer supporting `.ans`, `.asc`, `.diz`, `.nfo`, and `.txt` files via command line, file dialog, or drag-and-drop

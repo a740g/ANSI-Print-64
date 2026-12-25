@@ -17,8 +17,8 @@ $VERSIONINFO:OriginalFilename='ANSIPrint64.exe'
 $VERSIONINFO:ProductName='ANSI Print 64'
 $VERSIONINFO:Web='https://github.com/a740g'
 $VERSIONINFO:Comments='https://github.com/a740g'
-$VERSIONINFO:FILEVERSION#=2,0,0,0
-$VERSIONINFO:PRODUCTVERSION#=2,0,0,0
+$VERSIONINFO:FILEVERSION#=3,0,0,0
+$VERSIONINFO:PRODUCTVERSION#=3,0,0,0
 $EXEICON:'./ANSIPrint64.ico'
 
 $RESIZE:SMOOTH
@@ -70,6 +70,7 @@ TYPE __App_StateData
     canvasRows AS LONG
     canvasFontSize AS LONG
     ansiCps AS LONG
+    ansiEmu AS ANSIPrint
 END TYPE
 
 DIM __App_State AS __App_StateData
@@ -246,9 +247,9 @@ FUNCTION __App_DisplayFile (fileName AS STRING) AS _BYTE
 
     COLOR DarkGray, Black
     CLS
-    ANSIPrint_ResetEmulator
-    ANSIPrint_SetEmulationSpeed __App_State.ansiCps
-    DIM ignoredResult AS _BYTE: ignoredResult = ANSIPrint_PrintString(artBuffer)
+    ANSIPrint_ResetEmulator __App_State.ansiEmu
+    ANSIPrint_SetEmulationSpeed __App_State.ansiEmu, __App_State.ansiCps
+    DIM ignoredResult AS _BYTE: ignoredResult = ANSIPrint_PrintString(__App_State.ansiEmu, artBuffer)
 
     _TITLE __APP_NAME + " - [ESC to EXIT] - " + Pathname_GetFileName(fileName)
 

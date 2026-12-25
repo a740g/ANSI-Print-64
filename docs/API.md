@@ -17,16 +17,18 @@ Copy the required `.bi` and `.bm` files from `source/` into your project:
 
 ## ANSIPrint API (`source/ANSIPrint.bi`)
 
+Primary type: `ANSIPrint` (per-instance emulator state, including parser state, colors, attributes, saved cursor positions, playback speed, and dynamic CSI argument buffer via `$UNSTABLE:TYPEFIELDS`). Multiple independent instances can be initialized and streamed concurrently; the 256-entry ANSI palette lookup table is shared and initialized once on demand.
+
 ```qb64
-' Top-level convenience API
+' Top-level convenience API (uses a temporary local ANSIPrint instance)
 SUB ANSIPrint_Print (ansiText AS STRING)
 
-' Emulator control and streaming API
-SUB ANSIPrint_InitializeEmulator ()
-SUB ANSIPrint_ResetEmulator ()
-SUB ANSIPrint_SetEmulationSpeed (charsPerSecond AS LONG)
-FUNCTION ANSIPrint_PrintCharacter (ch AS _UNSIGNED _BYTE) AS _BYTE
-FUNCTION ANSIPrint_PrintString (text AS STRING) AS _BYTE
+' Per-instance emulator control and streaming API
+SUB ANSIPrint_InitializeEmulator (emu AS ANSIPrint)
+SUB ANSIPrint_ResetEmulator (emu AS ANSIPrint)
+SUB ANSIPrint_SetEmulationSpeed (emu AS ANSIPrint, charsPerSecond AS LONG)
+FUNCTION ANSIPrint_PrintCharacter (emu AS ANSIPrint, ch AS _UNSIGNED _BYTE) AS _BYTE
+FUNCTION ANSIPrint_PrintString (emu AS ANSIPrint, text AS STRING) AS _BYTE
 
 ' Canvas helpers
 SUB ANSIPrint_SetTextCanvasColor (colorValue AS _UNSIGNED LONG, isBackground AS _BYTE, isLegacy AS _BYTE)
@@ -39,6 +41,8 @@ FUNCTION ANSIPrint_GetFontHeight (sauceData AS SAUCE) AS _UNSIGNED _BYTE
 FUNCTION ANSIPrint_GetWidth (sauceData AS SAUCE) AS LONG
 FUNCTION ANSIPrint_GetHeight (sauceData AS SAUCE) AS LONG
 ```
+
+Call `ANSIPrint_InitializeEmulator` or `ANSIPrint_ResetEmulator` on each `ANSIPrint` instance before calling `ANSIPrint_PrintCharacter` or `ANSIPrint_PrintString`.
 
 ## SAUCE API (`source/SAUCE.bi`)
 
