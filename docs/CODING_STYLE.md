@@ -8,6 +8,7 @@ These conventions apply throughout a QB64-PE project, including the main program
 - Start the main `.bas` file (after any version-check metacommands) with `_DEFINE A-Z AS LONG`, followed by `OPTION _EXPLICIT`, `OPTION BASE 1` and `'$STATIC` before declaring arrays or types. `_DEFINE A-Z AS LONG` makes untyped declarations—especially `CONST` definitions without a trailing type suffix—default to `LONG` instead of `SINGLE`. Declare every variable explicitly and keep program-wide options in the main program. [_DEFINE](https://qb64phoenix.com/qb64wiki/index.php/DEFINE).
 - Use `AS <type>` for variables, parameters, type members and function return types. Group declarations with the same explicit type where this improves readability. Use unsuffixed application variable and procedure names. Reserve type suffixes in declarations for numeric `CONST` values.
 - Use `_BYTE` for Boolean state and `_TRUE` and `_FALSE` for Boolean values.
+- Use `_TOSTR$(value)` instead of `_TRIM$(STR$(value))` or `LTRIM$(STR$(value))` when converting numbers to strings without a leading space. [_TOSTR$](https://qb64phoenix.com/qb64wiki/index.php/TOSTR%24).
 
 ### Arrays
 
@@ -57,6 +58,7 @@ Use a consistent pseudo-namespace for each module. Separate the namespace from t
 - Prefer descriptive verb-noun names for `SUB` and `FUNCTION` identifiers.
 - Use the same spelling and capitalization at every declaration and reference. QB64-PE is case-insensitive, so names differing only in case still collide. Give types, procedures and globals distinct names.
 - Respect QB64-PE's 40-character identifier limit, including namespace prefixes, separators and the private prefix.
+- In the main `.bas` program module (which is never included by other modules), omit the leading `__` private prefix and use `App_` (or `APP_` for constants) according to the identifier kind—for example `App_State`, `App_Save`, `App_Entry` and `APP_FPS`.
 
 ### Reserved identifiers and compiler workarounds
 
